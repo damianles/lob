@@ -21,28 +21,22 @@ Run through this before you ask the agent to build anything.
 
 ### Paste this to start the chat (recommended)
 
-Copy into the first message of a new chat:
+Agents in this folder are also instructed (`.cursor/rules/lob-core.mdc`) to read **`AGENTS.md`** + **`docs/STATUS.md`** on every new chat. Still paste a starter so the task is explicit.
+
+If you do **not** know the task yet:
 
 ```
-Read AGENTS.md and docs/WORKFLOW.md.
+Read AGENTS.md and docs/STATUS.md.
 Give me my new-chat workflow checklist (brief), then wait for my task.
 ```
 
-If you already know the task, use this instead:
-
-```
-Read AGENTS.md.
-Task: [one sentence — what + where]
-Do not change: [auth / schema / unrelated files]
-Files: @[paths if you know them]
-```
-
-After a **long break** (days/weeks), add `docs/STATUS.md` so the agent does not reconstruct product state from old chats:
+If you already know the task:
 
 ```
 Read AGENTS.md and docs/STATUS.md.
 Task: [one sentence — what + where]
 Do not change: [auth / schema / unrelated files]
+Files: @[paths if you know them]
 ```
 
 ### Agent (what you should get back)
@@ -57,8 +51,8 @@ Do not change: [auth / schema / unrelated files]
 
 | Step | You | Agent |
 |------|-----|--------|
-| 1. Start | New chat + paste starter (above) or scoped task | Checklist first, or proceed if task is scoped |
-| 2. Scope | One outcome, `@` relevant files/folders | Read `AGENTS.md` + only those files |
+| 1. Start | New chat + paste starter (above) or scoped task | Read `AGENTS.md` + `docs/STATUS.md`; checklist first, or proceed if task is scoped |
+| 2. Scope | One outcome, `@` relevant files/folders | Only those files after STATUS |
 | 3. Build | Review diffs; test in browser | Minimal diff, match existing style |
 | 4. Verify | Click through the flow you changed | Run commands you ask for; don't commit unless asked |
 | 5. Ship | When ready: commit, push, Vercel redeploy | Follow `SHIP.md` only when you request it |

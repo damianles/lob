@@ -155,6 +155,8 @@ See `DEPLOY.md`, `SHIP.md`. Migrations from laptop: direct Supabase URL + `npx p
 
 ## Agent session discipline
 
-1. User's first message in a new chat → brief checklist from `docs/WORKFLOW.md` unless task is already scoped.
-2. Read this file + `@` mentioned paths — avoid whole-repo search.
-3. Ask one clarifying question if scope is ambiguous; don't guess across modules.
+1. Every new chat → read this file and **`docs/STATUS.md`** first (product truth; not chat history).
+2. User's first message → brief checklist from `docs/WORKFLOW.md` unless task is already scoped; then wait for the task.
+3. Read `@` mentioned paths only — avoid whole-repo search.
+4. Ask one clarifying question if scope is ambiguous; don't guess across modules.
+5. After material product changes, update `docs/STATUS.md` when shipping/committing.

@@ -1,6 +1,6 @@
 # LOB — where we are
 
-**As of:** 12 Nov 2026 (supplier Post a Load nav; decline → exclude/tier; diligence on requests/prefs; Firm Rate take confirm; no completion invoice in path)  
+**As of:** 22 Nov 2026 (supplier nav labels; Firm Rate request confirm; Load Offers Accept/Decline + decline follow-ups; diligence pack; no completion invoice; action-label copy)  
 **This file is the product snapshot.** `AGENTS.md` is the code map. Do not treat chat history as current.
 
 Update this file when something **material** changes (shipped feature, explicit deferral, launch blocker). Skip drive-by session notes.
@@ -13,11 +13,13 @@ Update this file when something **material** changes (shipped feature, explicit 
 
 Signup collects a W-9 and credit reference (insurance for carriers), business phone, optional billing address, and clickwrap legal acceptances. After a booking, each side can open the other’s credit file. LOB does not score credit. Admin must mark credit docs verified before Approve.
 
-**Core lifecycle:** post load → carrier requests Firm Rate or bids → **supplier Accept/Decline that carrier** → dispatch packet → carrier marks picked up → carrier uploads signed BOL → carrier marks delivered → **supplier confirms delivery**.
+**Core lifecycle:** post load → carrier submits a **Firm Rate request** or **Open Bid** → **supplier Accept / Decline that carrier** → dispatch packet → carrier marks picked up → carrier uploads signed BOL → carrier marks delivered → **supplier confirms delivery**.
 
-LOB tracks status only. It is not part of freight settlement (no platform completion invoice in the product path). Rate-con / BOL / haul sheet stay as downloadable paperwork parties attach in Outlook themselves.
+LOB tracks status only. It is not part of freight settlement (no platform completion invoice in the product path). Rate-con / BOL / haul sheet stay as downloadable paperwork parties attach in Outlook themselves. There is **no in-app chat** on offers.
 
-Firm Rate is no longer an instant book. `POST /api/loads/:id/book` creates a pending `LoadBid` (`kind: TAKE`) at the posted rate; Accept creates the `Booking`. Open Bid and counters already used the same Accept/Decline path. Decline leaves the load open (does not auto-exclude the carrier). Credit file access remains post-booking only.
+Firm Rate is not an instant book. `POST /api/loads/:id/book` creates a pending `LoadBid` (`kind: TAKE`) at the posted rate; Accept creates the `Booking`. Open Bid and counters use the same Accept / Decline path. Decline leaves the load open. Optional follow-ups on Decline: **Leave Alone**, **Exclude**, or **Set Tier**. Credit file access remains post-booking only.
+
+**UI copy:** capitalize product actions in customer-facing text (**Accept**, **Decline**, **Exclude**, **Set Tier**, **Leave Alone**, **Book**). Prefer **Firm Rate request(s)** over jargon like “takes.” Prefer **Pending Bids** when naming the pending queue.
 
 ---
 
@@ -25,10 +27,23 @@ Firm Rate is no longer an instant book. `POST /api/loads/:id/book` creates a pen
 
 | Persona | App role | What they do |
 |---------|----------|----------------|
-| Mill / wholesaler | `SHIPPER` | Post loads (Firm Rate or Open bid), review bids/counters, track own shipments (live Posted → Booked → Picked up → Delivered), exclude/tier carriers |
-| Carrier dispatcher | `DISPATCHER` | Browse open loads, book Firm Rate or bid, post capacity, dispatch drivers, mark picked up / delivered, carrier profile (DOT/MC/fleet) |
+| Mill / wholesaler | `SHIPPER` | **Post a Load** (Firm Rate or Open Bid), review **Load Offers**, browse **Carrier Capacity**, manage **Carrier Preferences** (Exclude + T1/T2/T3), track **Shipments** (Posted → Booked → Picked up → Delivered), confirm delivery |
+| Carrier dispatcher | `DISPATCHER` | Browse **Open Loads**, Firm Rate request or bid, post **Capacity**, review capacity requests, dispatch drivers, mark picked up / delivered, **Carrier Profile** (DOT/MC/fleet + insurance) |
 | Driver | token links, no account | Driver haul sheet (rates never shown) |
 | Damia / ops | `ADMIN` | Approve carriers and suppliers (docs-verified gate), companies, Test Lab persona preview |
+
+### Supplier nav (SHIPPER)
+
+| Label | Route / role |
+|-------|----------------|
+| Shipments | `/shipments` |
+| Post a Load | `/post` |
+| Load Offers | `/bids` (pending bids + Firm Rate requests) |
+| Carrier Capacity | `/capacity` (supplier-facing title; carriers still see Capacity) |
+| Carrier Preferences | `/shipper/carrier-preferences` |
+| Email alerts | `/settings/notifications` |
+
+Diligence / scorecard pack is available on Accept / Decline and on Carrier Preferences (compliance, coverage, performance). Do not require a separate mandatory carrier roster for MVP.
 
 Onboarding is at `/onboarding` after Clerk sign-up. Production company create requires a signed-in Clerk user.
 
@@ -50,8 +65,8 @@ Platform Terms, Privacy Policy, Supplier Agreement, and Carrier Agreement ship a
 | Admin approve | Requires `creditDocsVerifiedAt` after opening W-9 / credit (and insurance for carriers). |
 | Admin signup email | On company create, SMTP email to `LOB_ADMIN_NOTIFY_EMAILS` (else auto-admin emails) plus DB `ADMIN` users, with link to `/admin/carriers` or `/admin/suppliers`. |
 | Post / book | Company `verificationStatus === APPROVED`. |
-| Carrier insurance | Latest `INSURANCE` COI must be unexpired (UTC) to book, bid, or post capacity. Email at ≤30 days via daily cron `/api/cron/insurance-expiry` (`CRON_SECRET`). COI filing stores cargo + auto liability USD limits. Admin must **Confirm insurance matches input** (open COI, match amounts) before Mark docs verified / Approve; re-upload clears verification. Scorecard shows LOB-confirmed vs pending. |
-| Carrier scorecard | After book: compliance passport (status only), coverage limits, booked/delivered/delivery %, on-time check-in % (requested day windows, not GPS). |
+| Carrier insurance | Latest `INSURANCE` COI must be unexpired (UTC) to book, bid, or post capacity. Email at ≤30 days via daily cron `/api/cron/insurance-expiry` (`CRON_SECRET`). COI filing stores cargo + auto liability USD limits. Admin must **Confirm insurance matches input** (open COI, match amounts) before Mark docs verified / Approve; re-upload clears verification. Scorecard shows LOB-confirmed vs pending. Carrier UI: insurance lives in one credit-file section with Update insurance. |
+| Carrier scorecard | After book (and on supplier diligence): compliance passport (status only), coverage limits, booked/delivered/delivery %, on-time check-in % (requested day windows, not GPS). Client bundles must not import Prisma (use `*-shared` modules). |
 | Credit file | Counterparty only after a shared booking; HTTPS links required. |
 | Unsigned create | Blocked outside local/dev (`allowUnsignedCompanyCreate`). |
 
@@ -61,12 +76,17 @@ Platform Terms, Privacy Policy, Supplier Agreement, and Carrier Agreement ship a
 
 | Item | Rule |
 |------|------|
-| In-app email | Live for load alerts when Google SMTP is set (`SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, `NOTIFICATION_FROM_EMAIL`). Preferences at `/settings/notifications`. PDF packets are still downloaded and attached in Outlook by hand. |
+| In-app email for PDF packets | Load alert email may be live when Google SMTP is set. PDF packets are still downloaded and attached in Outlook by hand. Do not push SMTP/Resend for haul docs unless asked. |
+| In-app chat on offers | Not in product. Accept / Decline (+ decline follow-ups) only. |
 | **Insights product (nav + `/insights` pages)** | Hidden for carriers, suppliers, and guests. Routes redirect home. Market-rate chips / lane decision stats are not shown to customers. Do not re-expose without an explicit product decision. |
 | Insights as a paid monthly add-on | Still future. Do not build billing. |
 | Facility / yard / driver QR | Deferred. No pickup/delivery/driver QR in product UI. `/scan/*` and `/facility/*` redirect. Carrier check-in + required signed BOL + supplier confirm delivery. |
 | Completion invoice in product path | Deferred / out of product. LOB does not settle or invoice the move. `/loads/:id/invoice` may still exist in code; no UI CTAs. Supplier confirm delivery closes the shipment status. |
 | Docker on this machine | Virtualization disabled. Native Postgres. |
+
+## Open product polish (not blockers)
+
+- Remaining page subtitles / intros: keep vs cut still open for some surfaces (Shipments trim done; Load Offers subtitle shortened). Decide per page; do not mass-delete copy without a product call.
 
 ## Internal lane / usage intel (kept)
 
@@ -77,6 +97,8 @@ Platform Terms, Privacy Policy, Supplier Agreement, and Carrier Agreement ship a
 ---
 
 ## How a new chat should use this
+
+Agents in this repo **must** read `AGENTS.md` and this file at the start of a conversation (see `.cursor/rules/lob-core.mdc`). Preferred first user message:
 
 ```
 Read AGENTS.md and docs/STATUS.md.
