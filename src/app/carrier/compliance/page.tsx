@@ -2,6 +2,9 @@ import { redirect } from "next/navigation";
 
 import { LobBrandStrip } from "@/components/lob-brand-strip";
 import { LobSidebar } from "@/components/lob-sidebar";
+import { CreditFileForm, type InsuranceAttention } from "@/components/credit-file-form";
+import { DistanceUnitProfilePreference } from "@/components/distance-unit-profile-preference";
+import { DisplayCurrencyPreference } from "@/components/display-currency-preference";
 import { getCarrierInsuranceStatus } from "@/lib/carrier-insurance";
 import { formatCoverageUsd } from "@/lib/carrier-performance";
 import { formatDisplayDate } from "@/lib/format-display-date";
@@ -10,10 +13,6 @@ import { signInUrlForAppPath } from "@/lib/guest-auth-routes";
 import { getActorContext } from "@/lib/request-context";
 
 import { CarrierProfileForm } from "./carrier-profile-form";
-import { InsuranceUploadForm } from "./upload-form";
-import { CreditFileForm } from "@/components/credit-file-form";
-import { DistanceUnitProfilePreference } from "@/components/distance-unit-profile-preference";
-import { DisplayCurrencyPreference } from "@/components/display-currency-preference";
 
 export const dynamic = "force-dynamic";
 
@@ -81,6 +80,11 @@ export default async function CarrierCompliancePage() {
   const equipmentCodes = parseTrailerJson(company.trailerEquipmentTypes);
   const insurance = await getCarrierInsuranceStatus(actor.companyId);
 
+  let insuranceAttention: InsuranceAttention = null;
+  if (!insurance.documentId || !insurance.expiresAt) insuranceAttention = "missing";
+  else if (!insurance.current) insuranceAttention = "expired";
+  else if (insurance.expiringSoon) insuranceAttention = "expiring";
+
   return (
     <main className="min-h-[calc(100vh-3.5rem)] bg-zinc-100 p-3 text-zinc-900 sm:p-4">
       <div className="mx-auto flex max-w-[1600px] gap-0 overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-sm">
@@ -100,14 +104,14 @@ export default async function CarrierCompliancePage() {
                 <div className="mt-4 rounded-lg border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-950">
                   <p className="font-semibold">Insurance missing or expired</p>
                   <p className="mt-1">
-                    Upload a current COI with an expiry date below. Until then you cannot book loads, bid, or post
-                    capacity.
+                    You cannot book, bid, or post capacity until the COI is current.
                     {insurance.expiresAt ? (
-                      <>
-                        {" "}
-                        Last filing expired {formatDisplayDate(insurance.expiresAt)}.
-                      </>
-                    ) : null}
+                      <> Last filing expired {formatDisplayDate(insurance.expiresAt)}.</>
+                    ) : null}{" "}
+                    <a href="#update-insurance" className="font-semibold underline">
+                      Update insurance
+                    </a>{" "}
+                    in the credit file below.
                   </p>
                 </div>
               ) : insurance.expiringSoon ? (
@@ -115,15 +119,17 @@ export default async function CarrierCompliancePage() {
                   <p className="font-semibold">Insurance expiring soon</p>
                   <p className="mt-1">
                     Your COI expires {insurance.expiresAt ? formatDisplayDate(insurance.expiresAt) : "soon"}
-                    {insurance.daysUntilExpiry != null ? ` (${insurance.daysUntilExpiry} days)` : ""}. Renew it before
-                    it lapses so booking is not interrupted.
+                    {insurance.daysUntilExpiry != null ? ` (${insurance.daysUntilExpiry} days)` : ""}.{" "}
+                    <a href="#update-insurance" className="font-semibold underline">
+                      Update insurance
+                    </a>{" "}
+                    now so booking is not interrupted.
                   </p>
                 </div>
               ) : insurance.expiresAt ? (
                 <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-950">
-                  Insurance on file is current through {formatDisplayDate(insurance.expiresAt)}.
-                  {" "}
-                  Cargo {formatCoverageUsd(insurance.cargoCoverageUsd)} · Auto liability{" "}
+                  Insurance on file is current through {formatDisplayDate(insurance.expiresAt)}. Cargo{" "}
+                  {formatCoverageUsd(insurance.cargoCoverageUsd)} · Auto liability{" "}
                   {formatCoverageUsd(insurance.autoLiabilityCoverageUsd)}.
                 </div>
               ) : null}
@@ -151,8 +157,7 @@ export default async function CarrierCompliancePage() {
                 </p>
               </section>
 
-              <CreditFileForm showInsurance />
-              <InsuranceUploadForm />
+              <CreditFileForm showInsurance insuranceAttention={insuranceAttention} />
 
               <CarrierProfileForm
                 initialTruckCount={company.fleetTruckCount}
