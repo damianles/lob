@@ -505,8 +505,8 @@ async function renderLoadDetailPage({ params }: { params: Promise<{ loadId: stri
               <div className="mt-4 rounded-lg border border-stone-200 bg-white p-4">
                 <h3 className="text-sm font-semibold text-zinc-900">Pending carrier requests</h3>
                 <p className="mt-1 text-xs text-zinc-500">
-                  Open carrier details before you decide. Accept books that carrier and closes the others. Decline can
-                  leave them alone, exclude them, or set a tier.
+                  Open Carrier Details before you decide. Accept books that carrier and closes the others. Decline can
+                  Leave Alone, Exclude, or Set Tier.
                 </p>
                 <div className="mt-3">
                   <ShipperBidReviewList
@@ -670,7 +670,7 @@ async function renderLoadDetailPage({ params }: { params: Promise<{ loadId: stri
                 {load.status === LoadStatus.NEEDS_REPOST
                   ? "This load is off the board until you repost or unlist."
                   : !load.booking
-                    ? "Posted and waiting for a carrier to book (or for you to accept a bid)."
+                    ? "Posted and waiting for a carrier to Book (or for you to Accept a bid)."
                     : "Booked → picked up → signed BOL → carrier delivered → supplier confirms delivery."}
               </p>
               {(isShipperOwner || isRealAdmin || isBookedCarrier) && (

@@ -52,7 +52,7 @@ export function LoadNeedsRepostActions({
     <section className="lob-needs-repost-panel mt-4 rounded-xl border border-amber-300 bg-amber-50/90 p-4">
       <h2 className="text-sm font-semibold text-amber-950">This load needs a repost</h2>
       <p className="mt-1 text-xs text-amber-900/85">
-        {referenceNumber} is off the board until you accept with new future dates or decline (unlist). Posted rate is
+        {referenceNumber} is off the board until you Accept with new future dates or Decline (unlist). Posted rate is
         kept for analytics.
         {rateMode === "OPEN_BID" ? ` Open Bid cycle ${bidCycleCount}/2.` : null}
       </p>
@@ -85,7 +85,7 @@ export function LoadNeedsRepostActions({
           isLoading={busy === "ACCEPT"}
           onClick={() => void resolve("ACCEPT")}
         >
-          Accept &amp; repost
+          Accept &amp; Repost
         </Button>
         <Button
           type="button"
@@ -95,7 +95,7 @@ export function LoadNeedsRepostActions({
           isLoading={busy === "DECLINE"}
           onClick={() => void resolve("DECLINE")}
         >
-          Decline (unlist)
+          Decline (Unlist)
         </Button>
       </div>
       <p className="mt-2 text-[11px] text-zinc-600">

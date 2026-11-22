@@ -47,7 +47,7 @@ export function LoadTimeline({ load, booking, dispatch }: Props) {
         <TimelineRow
           index={2}
           label="Needs repost"
-          detail="Off the board until you accept with new dates or decline (unlist)"
+          detail="Off the board until you Accept with new dates or Decline (unlist)"
           active
         />
       </ol>
@@ -66,7 +66,7 @@ export function LoadTimeline({ load, booking, dispatch }: Props) {
         <TimelineRow
           index={2}
           label="Awaiting booking"
-          detail="Not booked yet — a carrier must book or you must accept a bid"
+          detail="Not booked yet — a carrier must Book or you must Accept a bid"
           active
         />
       </ol>

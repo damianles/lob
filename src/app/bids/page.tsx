@@ -50,7 +50,7 @@ export default async function OpenBidsPage() {
             </h1>
             <p className="mt-1 max-w-2xl text-sm text-zinc-600">
               {isShipper
-                ? `Pending ${OPEN_BID_LABEL} bids and ${TAKE_IT_LABEL} takes on your loads. Open carrier details, then Accept or Decline. On Decline you can exclude, set a tier, or leave alone.`
+                ? "Accept or Decline Pending Bids and Firm Rate requests. On Decline: Exclude, Set Tier, or Leave Alone."
                 : `${OPEN_BID_LABEL} freight and any bids, counters, or Firm Rate requests you have in play.`}
             </p>
             {isShipper ? <ShipperOpenBids companyId={actor.companyId!} /> : null}

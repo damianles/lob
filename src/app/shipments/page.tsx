@@ -166,9 +166,9 @@ export default async function ShipmentsPage({
                 <h1 className="text-2xl font-bold text-zinc-900">{title}</h1>
                 <p className="mt-1 max-w-2xl text-sm text-zinc-600">
                   {perspective === "shipper"
-                    ? "Only this company's shipments. Filter by status (including posted and cancelled), sort, and export."
+                    ? "Filter by status (including posted and cancelled), sort, and export."
                     : perspective === "carrier"
-                      ? "Every load you've booked — current freight and a full delivery history. Sortable & exportable."
+                      ? "Current freight and delivery history. Sortable and exportable."
                       : "Platform-wide shipment ledger. All shippers and carriers."}
                 </p>
               </div>

@@ -148,11 +148,11 @@ export function lobNavItemsForViewer(
       return {
         ...item,
         label: "Load Offers",
-        hint: `Pending bids and ${TAKE_IT_LABEL} takes waiting for your Accept or Decline`,
+        hint: `Pending Bids and ${TAKE_IT_LABEL} requests waiting for your Accept or Decline`,
       };
     }
     if (item.id === "openBids" && kind === "CARRIER") {
-      return { ...item, label: "Open Bids", hint: "Open-bid freight and your pending bids or counters" };
+      return { ...item, label: "Open Bids", hint: "Open Bid freight and your Pending Bids or counters" };
     }
     if (item.id === "capacity" && kind === "SHIPPER") {
       return {

@@ -245,8 +245,8 @@ export function CapacityWorkspace() {
     }
     setMsg(
       decision === "ACCEPT"
-        ? "Accepted — load booked. Open the shipment for details (identity unlocks there)."
-        : "Request declined.",
+        ? "Accepted — load Booked. Open the shipment for details (identity unlocks there)."
+        : "Request Declined.",
     );
     void loadInterests();
     void loadMine();
@@ -339,10 +339,10 @@ export function CapacityWorkspace() {
           </li>
           <li>
             <strong>Capacity</strong> lists trucks carriers are willing to run. Mills see the carrier company on each
-            post. Your supplier name stays private until they accept.
+            post. Your supplier name stays private until they Accept.
           </li>
           <li>
-            Carriers you <strong>exclude</strong> in Carrier Preferences never appear here (and never see your loads).
+            Carriers you <strong>Exclude</strong> in Carrier Preferences never appear here (and never see your loads).
           </li>
           <li>
             Each post is valid for up to <strong>five calendar days</strong> (inclusive). After the last day, carriers
@@ -618,7 +618,7 @@ export function CapacityWorkspace() {
         <section>
           <h2 className="text-lg font-semibold text-zinc-900">Capacity requests</h2>
           <p className="mt-1 text-sm text-zinc-600">
-            Suppliers requesting your posted trucks. Supplier names stay private until you accept. Accept books their
+            Suppliers requesting your posted trucks. Supplier names stay private until you Accept. Accept Books their
             load at their posted rate (or your asking rate if none).
           </p>
           <ul className="mt-3 divide-y divide-stone-100 rounded-lg border border-stone-200 bg-white">
@@ -657,7 +657,7 @@ export function CapacityWorkspace() {
                     isLoading={interestBusy === row.id}
                     onClick={() => void reviewInterest(row.id, "ACCEPT")}
                   >
-                    Accept &amp; book
+                    Accept &amp; Book
                   </Button>
                   <Button
                     type="button"

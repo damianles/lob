@@ -17,17 +17,17 @@ export function rateModeLabel(mode: LoadRateMode | string | null | undefined): s
 
 export function rateModeHint(mode: LoadRateMode, allowCounters: boolean): string {
   if (mode === "OPEN_BID") {
-    return `Carriers submit bids for up to ${MAX_BID_WINDOW_HOURS}h. You accept one before the window closes.`;
+    return `Carriers submit bids for up to ${MAX_BID_WINDOW_HOURS}h. You Accept one before the window closes.`;
   }
   if (allowCounters) {
-    return `Posted ${TAKE_IT_LABEL}. Carriers request the rate or send a counter — you confirm the carrier before it books.`;
+    return `Posted ${TAKE_IT_LABEL}. Carriers request the rate or send a counter — you Confirm the carrier before it Books.`;
   }
-  return `Posted ${TAKE_IT_LABEL}. Carriers request this rate; you Accept or Decline the carrier before it books.`;
+  return `Posted ${TAKE_IT_LABEL}. Carriers request this rate; you Accept or Decline the carrier before it Books.`;
 }
 
 export function bidKindLabel(kind: LoadBidKind | string): string {
   if (kind === "COUNTER") return "Counter";
-  if (kind === "TAKE") return "Firm take";
+  if (kind === "TAKE") return "Firm Rate request";
   return "Bid";
 }
 

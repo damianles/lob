@@ -1385,7 +1385,7 @@ export function SupplierPostLoadForm({
           <h4 className="text-xs font-bold uppercase tracking-wide text-emerald-900">How carriers get this load</h4>
           <p className="mt-1 text-[11px] text-zinc-500">
             {TAKE_IT_LABEL} is the rate you pay — carriers book that number. Pair it with Tiers only (above) if you
-            want T1 first. {OPEN_BID_LABEL} lets carriers name a price until you accept one or the window closes.
+            want T1 first. {OPEN_BID_LABEL} lets carriers name a price until you Accept one or the window closes.
           </p>
           <div className="mt-3">
             <RadioChoice
@@ -1465,8 +1465,8 @@ export function SupplierPostLoadForm({
                 </label>
               </div>
               <p className="text-[11px] text-zinc-500">
-                Hard max 72 hours per cycle (same load id, up to 2 cycles). Carriers get 24 hours for you to accept
-                each bid; they can withdraw or adjust anytime before you accept.
+                Hard max 72 hours per cycle (same load id, up to 2 cycles). Carriers get 24 hours for you to Accept
+                each bid; they can withdraw or adjust anytime before you Accept.
               </p>
             </div>
           )}

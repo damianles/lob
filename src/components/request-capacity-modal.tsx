@@ -175,7 +175,7 @@ export function RequestCapacityModal({
         <h3 className="text-lg font-semibold text-zinc-900">Request this capacity</h3>
         <p className="mt-1 text-sm text-zinc-600">
           Attach a posted load, or create a Firm Rate load from this lane. Your supplier name stays private until they
-          accept.
+          Accept.
         </p>
         <p className="mt-2 text-xs text-zinc-500">
           {carrierName ? `${carrierName} · ` : ""}
@@ -235,7 +235,7 @@ export function RequestCapacityModal({
           <div className="mt-4 space-y-3">
             <p className="rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-xs text-zinc-600">
               Creates a private Firm Rate load from this capacity window (
-              {ymdFromIso(prefill.availableFrom)} – {ymdFromIso(prefill.availableUntil)}). If the carrier declines, you
+              {ymdFromIso(prefill.availableFrom)} – {ymdFromIso(prefill.availableUntil)}). If the carrier Declines, you
               can open it on the board later.
             </p>
             <div className="grid grid-cols-2 gap-3">

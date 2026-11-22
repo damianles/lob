@@ -141,7 +141,7 @@ export function ShipperBidReviewList({
                   <p className="text-xs text-zinc-600">{carrierIdentityLine(b)}</p>
                   <p className="mt-0.5 text-xs font-medium text-amber-900">
                     {formatTimeRemaining(b.expiresAt)
-                      ? `You have ${formatTimeRemaining(b.expiresAt)} to accept (24h from request)`
+                      ? `You have ${formatTimeRemaining(b.expiresAt)} to Accept (24h from request)`
                       : `Accept by ${new Date(b.expiresAt).toLocaleString()}`}
                   </p>
                   {b.kind !== "TAKE" ? (
@@ -199,7 +199,7 @@ export function ShipperBidReviewList({
 
               {openDecline ? (
                 <div className="mt-3 rounded-md border border-stone-200 bg-stone-50 px-3 py-2">
-                  <p className="text-xs font-medium text-zinc-800">After decline</p>
+                  <p className="text-xs font-medium text-zinc-800">After Decline</p>
                   <div className="mt-2 flex flex-wrap gap-3 text-xs text-zinc-700">
                     <label className="inline-flex items-center gap-1.5">
                       <input
@@ -208,7 +208,7 @@ export function ShipperBidReviewList({
                         checked={declineMode === "LEAVE"}
                         onChange={() => setDeclineMode("LEAVE")}
                       />
-                      Leave alone
+                      Leave Alone
                     </label>
                     <label className="inline-flex items-center gap-1.5">
                       <input
@@ -217,7 +217,7 @@ export function ShipperBidReviewList({
                         checked={declineMode === "EXCLUDE"}
                         onChange={() => setDeclineMode("EXCLUDE")}
                       />
-                      Exclude going forward
+                      Exclude Going Forward
                     </label>
                     <label className="inline-flex items-center gap-1.5">
                       <input
@@ -226,7 +226,7 @@ export function ShipperBidReviewList({
                         checked={declineMode === "TIER"}
                         onChange={() => setDeclineMode("TIER")}
                       />
-                      Set tier
+                      Set Tier
                     </label>
                     {declineMode === "TIER" ? (
                       <select
@@ -248,7 +248,7 @@ export function ShipperBidReviewList({
                       isLoading={busyId === b.id}
                       onClick={() => void decline(b.id)}
                     >
-                      Confirm decline
+                      Confirm Decline
                     </Button>
                     <Button
                       type="button"
