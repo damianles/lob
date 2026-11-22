@@ -39,8 +39,8 @@ export const LOB_NAV_ITEMS: LobNavItem[] = [
   {
     id: "openBids",
     href: "/bids",
-    label: "Carrier requests",
-    hint: `${TAKE_IT_LABEL} take requests and open-bid loads waiting on a decision`,
+    label: "Load Offers",
+    hint: `${TAKE_IT_LABEL} takes and open-bid offers waiting on a decision`,
   },
   {
     id: "loads",
@@ -147,12 +147,19 @@ export function lobNavItemsForViewer(
     if (item.id === "openBids" && kind === "SHIPPER") {
       return {
         ...item,
-        label: "Carrier requests",
+        label: "Load Offers",
         hint: `Pending bids and ${TAKE_IT_LABEL} takes waiting for your Accept or Decline`,
       };
     }
     if (item.id === "openBids" && kind === "CARRIER") {
       return { ...item, label: "Open Bids", hint: "Open-bid freight and your pending bids or counters" };
+    }
+    if (item.id === "capacity" && kind === "SHIPPER") {
+      return {
+        ...item,
+        label: "Carrier Capacity",
+        hint: "Browse carrier truck availability by lane and dates",
+      };
     }
     return item;
   });

@@ -10,6 +10,7 @@ import { useViewerRole } from "@/components/providers/app-providers";
 import { useOpenBidsInboxCount } from "@/components/open-bids-inbox-count";
 import { cn } from "@/lib/cn";
 import { lobNavItemsForViewer, type LobNavId, type LobNavItem } from "@/lib/lob-nav";
+import type { ViewerKind } from "@/lib/viewer-role";
 
 interface IconProps {
   className?: string;
@@ -96,9 +97,7 @@ const ICONS: Record<string, (props: IconProps) => ReactElement> = {
 
 const SHORT_LABEL: Partial<Record<MobileTabId, string>> = {
   loads: "Loads",
-  openBids: "Requests",
   shipments: "Shipments",
-  capacity: "Capacity",
   post: "Post",
   postLoad: "Post",
 };
@@ -108,7 +107,8 @@ const SHIPPER_MOBILE_IDS: LobNavId[] = ["shipments", "openBids", "capacity"];
 const GUEST_MOBILE_IDS: LobNavId[] = ["loads", "capacity", "shipments"];
 const ADMIN_MOBILE_IDS: LobNavId[] = ["shipments", "postLoad", "openBids", "loads", "capacity"];
 
-function shortLabel(item: Pick<MobileTab, "id" | "label">): string {
+function shortLabel(item: Pick<MobileTab, "id" | "label">, kind: ViewerKind): string {
+  if (item.id === "openBids") return kind === "SHIPPER" ? "Offers" : "Bids";
   return SHORT_LABEL[item.id] ?? item.label;
 }
 
@@ -188,7 +188,7 @@ export function MobileBottomNav() {
             const isActive =
               pathname === item.href || (item.href !== "/" && pathname?.startsWith(item.href));
             const Icon = ICONS[item.id] ?? LoadsIcon;
-            const label = shortLabel(item);
+            const label = shortLabel(item, loading ? "GUEST" : viewer.kind);
 
             if (item.elevated) {
               return (
