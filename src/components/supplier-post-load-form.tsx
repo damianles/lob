@@ -11,7 +11,11 @@ import { LanePriceChip } from "@/components/lane-price-chip";
 import { LoadTemplatesPanel, type LoadTemplate } from "@/components/load-templates-panel";
 import { LumberSpecForm } from "@/components/lumber-spec-form";
 import { RecentPostsPicker } from "@/components/recent-posts-picker";
-import { SavedLanesPanel, type SavedLane } from "@/components/saved-lanes-panel";
+import {
+  SavedLanesPanel,
+  type LaneRequiredKey,
+  type SavedLane,
+} from "@/components/saved-lanes-panel";
 import { useViewerRole } from "@/components/providers/app-providers";
 import { RadioChoice } from "@/components/ui/radio-choice";
 import { lobWoodPrimaryButtonClass } from "@/lib/lob-button-styles";
@@ -102,6 +106,31 @@ export function SupplierPostLoadForm({
   const [destinationCity, setDestinationCity] = useState("");
   const [destinationState, setDestinationState] = useState("");
   const [destinationZip, setDestinationZip] = useState("");
+  const [laneSaveMissing, setLaneSaveMissing] = useState<Set<LaneRequiredKey>>(new Set());
+
+  function clearLaneSaveMissing(key: LaneRequiredKey) {
+    setLaneSaveMissing((prev) => {
+      if (!prev.has(key)) return prev;
+      const next = new Set(prev);
+      next.delete(key);
+      return next;
+    });
+  }
+
+  function laneFieldClass(key: LaneRequiredKey): string {
+    const base = "w-full rounded border px-2 py-2 text-sm";
+    return laneSaveMissing.has(key)
+      ? `${base} border-red-500 bg-red-50 ring-1 ring-red-400 placeholder:text-red-700`
+      : base;
+  }
+
+  function onIncompleteLaneFields(missing: LaneRequiredKey[]) {
+    setLaneSaveMissing(new Set(missing));
+    if (missing.length === 0) return;
+    requestAnimationFrame(() => {
+      document.getElementById("post-lane-fields")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  }
 
   const [numPickups, setNumPickups] = useState(1);
   const [pickupCountry, setPickupCountry] = useState<"USA" | "CANADA">("USA");
@@ -265,6 +294,7 @@ export function SupplierPostLoadForm({
     setDestinationCity(l.destinationCity);
     setDestinationState(l.destinationState);
     setDestinationZip(l.destinationZip);
+    setLaneSaveMissing(new Set());
     if (l.originAddress || l.originPhone) {
       setPickups((rows) => {
         const next = rows.length ? [...rows] : [{ ...emptyLoc }];
@@ -594,6 +624,7 @@ export function SupplierPostLoadForm({
           <>
             <SavedLanesPanel
               onPick={applyLane}
+              onIncompleteLane={onIncompleteLaneFields}
               getCurrentLane={() => ({
                 originCity,
                 originState,
@@ -698,83 +729,151 @@ export function SupplierPostLoadForm({
           </div>
         </section>
 
-        <section className="rounded border border-emerald-200 bg-white/90 p-3">
-          <h4 className="text-xs font-bold uppercase tracking-wide text-emerald-900">Lane</h4>
+        <section
+          id="post-lane-fields"
+          className={`rounded border bg-white/90 p-3 ${
+            laneSaveMissing.size > 0 ? "border-red-400 ring-1 ring-red-300" : "border-emerald-200"
+          }`}
+        >
+          <h4
+            className={`text-xs font-bold uppercase tracking-wide ${
+              laneSaveMissing.size > 0 ? "text-red-800" : "text-emerald-900"
+            }`}
+          >
+            Lane
+            {laneSaveMissing.size > 0 ? <span className="ml-1 text-red-600">*</span> : null}
+          </h4>
           <p className="mt-1 text-xs text-zinc-500">
             City / state / postal for the open board and rate tools. Searching a pickup or delivery address below will
             fill these when they are empty.
           </p>
+          {laneSaveMissing.size > 0 ? (
+            <p className="mt-1 text-xs font-medium text-red-700">
+              Required for Save lane: origin and destination city, state, and zip.
+            </p>
+          ) : null}
           <div className="mt-2 sm:col-span-full">
             <PlaceAutocomplete
               mode="city"
               label="Search origin city (fills city, state, postal)"
               onResolved={(p) => {
                 const lane = placeLaneFields(p);
-                if (lane.city) setOriginCity(lane.city);
-                if (lane.state) setOriginState(lane.state);
-                if (lane.zip) setOriginZip(lane.zip);
+                if (lane.city) {
+                  setOriginCity(lane.city);
+                  clearLaneSaveMissing("originCity");
+                }
+                if (lane.state) {
+                  setOriginState(lane.state);
+                  clearLaneSaveMissing("originState");
+                }
+                if (lane.zip) {
+                  setOriginZip(lane.zip);
+                  clearLaneSaveMissing("originZip");
+                }
                 if (p.countryCode === "CA") setPickupCountry("CANADA");
                 if (p.countryCode === "US") setPickupCountry("USA");
               }}
             />
           </div>
           <div className="mt-2 grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
-            <input
-              className="rounded border px-2 py-2 text-sm"
-              placeholder="Origin city *"
-              value={originCity}
-              onChange={(e) => setOriginCity(e.target.value)}
-              list="recent-origin-cities"
-              autoComplete="off"
-              required
-            />
-            <input
-              className="rounded border px-2 py-2 text-sm"
-              placeholder="State / prov *"
-              maxLength={2}
-              value={originState}
-              onChange={(e) => setOriginState(e.target.value)}
-              list="recent-origin-states"
-              autoComplete="off"
-              required
-            />
-            <input
-              className="rounded border px-2 py-2 text-sm"
-              placeholder="Origin postal / ZIP *"
-              value={originZip}
-              onChange={(e) => setOriginZip(e.target.value)}
-              list="recent-origin-zips"
-              autoComplete="off"
-              required
-            />
-            <input
-              className="rounded border px-2 py-2 text-sm"
-              placeholder="Dest city *"
-              value={destinationCity}
-              onChange={(e) => setDestinationCity(e.target.value)}
-              list="recent-destination-cities"
-              autoComplete="off"
-              required
-            />
-            <input
-              className="rounded border px-2 py-2 text-sm"
-              placeholder="State / prov *"
-              maxLength={2}
-              value={destinationState}
-              onChange={(e) => setDestinationState(e.target.value)}
-              list="recent-destination-states"
-              autoComplete="off"
-              required
-            />
-            <input
-              className="rounded border px-2 py-2 text-sm"
-              placeholder="Dest postal / ZIP *"
-              value={destinationZip}
-              onChange={(e) => setDestinationZip(e.target.value)}
-              list="recent-destination-zips"
-              autoComplete="off"
-              required
-            />
+            <label className="block text-[11px] font-medium text-zinc-600">
+              Origin city {laneSaveMissing.has("originCity") ? <span className="text-red-600">*</span> : "*"}
+              <input
+                className={`mt-0.5 ${laneFieldClass("originCity")}`}
+                placeholder="Origin city"
+                value={originCity}
+                onChange={(e) => {
+                  setOriginCity(e.target.value);
+                  if (e.target.value.trim()) clearLaneSaveMissing("originCity");
+                }}
+                list="recent-origin-cities"
+                autoComplete="off"
+                required
+                aria-invalid={laneSaveMissing.has("originCity")}
+              />
+            </label>
+            <label className="block text-[11px] font-medium text-zinc-600">
+              State / prov {laneSaveMissing.has("originState") ? <span className="text-red-600">*</span> : "*"}
+              <input
+                className={`mt-0.5 ${laneFieldClass("originState")}`}
+                placeholder="State / prov"
+                maxLength={2}
+                value={originState}
+                onChange={(e) => {
+                  setOriginState(e.target.value);
+                  if (e.target.value.trim()) clearLaneSaveMissing("originState");
+                }}
+                list="recent-origin-states"
+                autoComplete="off"
+                required
+                aria-invalid={laneSaveMissing.has("originState")}
+              />
+            </label>
+            <label className="block text-[11px] font-medium text-zinc-600">
+              Origin postal / ZIP {laneSaveMissing.has("originZip") ? <span className="text-red-600">*</span> : "*"}
+              <input
+                className={`mt-0.5 ${laneFieldClass("originZip")}`}
+                placeholder="Origin postal / ZIP"
+                value={originZip}
+                onChange={(e) => {
+                  setOriginZip(e.target.value);
+                  if (e.target.value.trim()) clearLaneSaveMissing("originZip");
+                }}
+                list="recent-origin-zips"
+                autoComplete="off"
+                required
+                aria-invalid={laneSaveMissing.has("originZip")}
+              />
+            </label>
+            <label className="block text-[11px] font-medium text-zinc-600">
+              Dest city {laneSaveMissing.has("destinationCity") ? <span className="text-red-600">*</span> : "*"}
+              <input
+                className={`mt-0.5 ${laneFieldClass("destinationCity")}`}
+                placeholder="Dest city"
+                value={destinationCity}
+                onChange={(e) => {
+                  setDestinationCity(e.target.value);
+                  if (e.target.value.trim()) clearLaneSaveMissing("destinationCity");
+                }}
+                list="recent-destination-cities"
+                autoComplete="off"
+                required
+                aria-invalid={laneSaveMissing.has("destinationCity")}
+              />
+            </label>
+            <label className="block text-[11px] font-medium text-zinc-600">
+              State / prov {laneSaveMissing.has("destinationState") ? <span className="text-red-600">*</span> : "*"}
+              <input
+                className={`mt-0.5 ${laneFieldClass("destinationState")}`}
+                placeholder="State / prov"
+                maxLength={2}
+                value={destinationState}
+                onChange={(e) => {
+                  setDestinationState(e.target.value);
+                  if (e.target.value.trim()) clearLaneSaveMissing("destinationState");
+                }}
+                list="recent-destination-states"
+                autoComplete="off"
+                required
+                aria-invalid={laneSaveMissing.has("destinationState")}
+              />
+            </label>
+            <label className="block text-[11px] font-medium text-zinc-600">
+              Dest postal / ZIP {laneSaveMissing.has("destinationZip") ? <span className="text-red-600">*</span> : "*"}
+              <input
+                className={`mt-0.5 ${laneFieldClass("destinationZip")}`}
+                placeholder="Dest postal / ZIP"
+                value={destinationZip}
+                onChange={(e) => {
+                  setDestinationZip(e.target.value);
+                  if (e.target.value.trim()) clearLaneSaveMissing("destinationZip");
+                }}
+                list="recent-destination-zips"
+                autoComplete="off"
+                required
+                aria-invalid={laneSaveMissing.has("destinationZip")}
+              />
+            </label>
           </div>
           <div className="mt-2">
             <PlaceAutocomplete
@@ -782,9 +881,18 @@ export function SupplierPostLoadForm({
               label="Search destination city (fills city, state, postal)"
               onResolved={(p) => {
                 const lane = placeLaneFields(p);
-                if (lane.city) setDestinationCity(lane.city);
-                if (lane.state) setDestinationState(lane.state);
-                if (lane.zip) setDestinationZip(lane.zip);
+                if (lane.city) {
+                  setDestinationCity(lane.city);
+                  clearLaneSaveMissing("destinationCity");
+                }
+                if (lane.state) {
+                  setDestinationState(lane.state);
+                  clearLaneSaveMissing("destinationState");
+                }
+                if (lane.zip) {
+                  setDestinationZip(lane.zip);
+                  clearLaneSaveMissing("destinationZip");
+                }
                 if (p.countryCode === "CA") setDeliveryCountry("CANADA");
                 if (p.countryCode === "US") setDeliveryCountry("USA");
               }}
@@ -1415,6 +1523,7 @@ export function SupplierPostLoadForm({
           <SavedLanesPanel
             variant="save-only"
             onPick={applyLane}
+            onIncompleteLane={onIncompleteLaneFields}
             getCurrentLane={() => ({
               originCity,
               originState,

@@ -41,6 +41,17 @@ export type LaneOnlySnapshot = {
   destinationPhone?: string;
 };
 
+export const LANE_REQUIRED_KEYS = [
+  "originCity",
+  "originState",
+  "originZip",
+  "destinationCity",
+  "destinationState",
+  "destinationZip",
+] as const;
+
+export type LaneRequiredKey = (typeof LANE_REQUIRED_KEYS)[number];
+
 type Props = {
   onPick: (l: SavedLane) => void;
   getCurrentLane: () => LaneOnlySnapshot;
@@ -49,6 +60,8 @@ type Props = {
    * as a LoadTemplate — still never saves dates.
    */
   getProductSnapshot?: () => CurrentFormSnapshot;
+  /** Highlight missing city/state/zip fields on the post form. */
+  onIncompleteLane?: (missing: LaneRequiredKey[]) => void;
   variant?: "full" | "picker" | "save-only";
 };
 
@@ -56,10 +69,12 @@ function laneSummary(l: SavedLane): string {
   return `${l.originCity}, ${l.originState} → ${l.destinationCity}, ${l.destinationState}`;
 }
 
+export function missingLaneRequiredFields(s: LaneOnlySnapshot): LaneRequiredKey[] {
+  return LANE_REQUIRED_KEYS.filter((k) => !String(s[k] ?? "").trim());
+}
+
 function laneIsComplete(s: LaneOnlySnapshot): boolean {
-  return Boolean(
-    s.originCity && s.originState && s.originZip && s.destinationCity && s.destinationState && s.destinationZip,
-  );
+  return missingLaneRequiredFields(s).length === 0;
 }
 
 function hasAnyLumberSpec(spec: LumberSpec): boolean {
@@ -74,6 +89,7 @@ export function SavedLanesPanel({
   onPick,
   getCurrentLane,
   getProductSnapshot,
+  onIncompleteLane,
   variant = "full",
 }: Props) {
   const [list, setList] = useState<SavedLane[]>([]);
@@ -84,6 +100,7 @@ export function SavedLanesPanel({
   const [includeProducts, setIncludeProducts] = useState(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [msgTone, setMsgTone] = useState<"ok" | "error">("ok");
 
   useEffect(() => {
     let cancelled = false;
@@ -122,12 +139,17 @@ export function SavedLanesPanel({
 
   async function onSaveCurrent() {
     const snap = getCurrentLane();
-    if (!laneIsComplete(snap)) {
+    const missing = missingLaneRequiredFields(snap);
+    if (missing.length > 0) {
+      setMsgTone("error");
       setMsg("Fill origin + destination city, state, and zip before saving.");
+      onIncompleteLane?.(missing);
       return;
     }
     setSaving(true);
     setMsg(null);
+    setMsgTone("ok");
+    onIncompleteLane?.([]);
     try {
       const r = await fetch("/api/lanes", {
         method: "POST",
@@ -148,6 +170,7 @@ export function SavedLanesPanel({
       });
       const j = await r.json();
       if (!r.ok) {
+        setMsgTone("error");
         setMsg(typeof j.error === "string" ? j.error : "Save failed.");
         return;
       }
@@ -188,6 +211,7 @@ export function SavedLanesPanel({
       setName("");
       setShowSave(variant === "save-only");
       setIncludeProducts(false);
+      setMsgTone("ok");
       setMsg(
         (j.deduped ? "Updated existing saved lane." : "Saved lane.") + productNote,
       );
@@ -225,7 +249,11 @@ export function SavedLanesPanel({
 
   const saveControls = (
     <div className="mt-2 flex flex-wrap items-center gap-2">
-      {msg && <p className="w-full text-[11px] text-emerald-800">{msg}</p>}
+      {msg && (
+        <p className={`w-full text-[11px] ${msgTone === "error" ? "font-medium text-red-700" : "text-emerald-800"}`}>
+          {msg}
+        </p>
+      )}
       {!showSave ? (
         <button
           type="button"
@@ -268,10 +296,12 @@ export function SavedLanesPanel({
           <button
             type="button"
             onClick={() => {
-              setShowSave(variant === "save-only" ? false : false);
+              setShowSave(false);
               setName("");
               setIncludeProducts(false);
               setMsg(null);
+              setMsgTone("ok");
+              onIncompleteLane?.([]);
             }}
             className="rounded border border-stone-300 px-3 py-1.5 text-xs text-stone-700 hover:bg-stone-50"
           >
@@ -298,7 +328,11 @@ export function SavedLanesPanel({
             Address only — products, dates, and price stay blank until you enter them.
           </p>
         </div>
-        {msg && <p className="mt-2 text-[11px] text-emerald-800">{msg}</p>}
+        {msg && (
+          <p className={`mt-2 text-[11px] ${msgTone === "error" ? "font-medium text-red-700" : "text-emerald-800"}`}>
+            {msg}
+          </p>
+        )}
         <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center">
           <select
             value={picked}
@@ -349,7 +383,11 @@ export function SavedLanesPanel({
           Pick a lane → only fills the addresses. You enter products, dates, and price fresh each time.
         </p>
       </div>
-      {msg && !showSave && <p className="mt-2 text-[11px] text-emerald-800">{msg}</p>}
+      {msg && !showSave && (
+        <p className={`mt-2 text-[11px] ${msgTone === "error" ? "font-medium text-red-700" : "text-emerald-800"}`}>
+          {msg}
+        </p>
+      )}
 
       <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center">
         <select
