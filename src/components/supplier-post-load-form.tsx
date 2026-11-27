@@ -228,11 +228,11 @@ export function SupplierPostLoadForm({
   }
 
   const [numPickups, setNumPickups] = useState(1);
-  const [pickupCountry, setPickupCountry] = useState<"USA" | "CANADA">("USA");
+  const [pickupCountry, setPickupCountry] = useState<"USA" | "CANADA">("CANADA");
   const [pickups, setPickups] = useState<PuDel[]>([{ ...emptyLoc }]);
 
   const [numDeliveries, setNumDeliveries] = useState(1);
-  const [deliveryCountry, setDeliveryCountry] = useState<"USA" | "CANADA">("USA");
+  const [deliveryCountry, setDeliveryCountry] = useState<"USA" | "CANADA">("CANADA");
   const [deliveries, setDeliveries] = useState<PuDel[]>([{ ...emptyLoc }]);
 
   const [equipmentType, setEquipmentType] = useState<string>(LUMBER_EQUIPMENT[0].code);
