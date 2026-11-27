@@ -619,11 +619,15 @@ model SavedLane {
    */
   originAddress      String?
   originPhone        String?
+  /** Optional mill / yard / shipper site name when saving "Lane + Company". */
+  originCompanyName  String?
   destinationCity    String
   destinationState   String
   destinationZip     String
   destinationAddress String?
   destinationPhone   String?
+  /** Optional customer / receiver / yard name when saving "Lane + Company". */
+  destinationCompanyName String?
 
   useCount   Int       @default(0)
   lastUsedAt DateTime?

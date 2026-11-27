@@ -10,7 +10,12 @@ import { streetLineFromStoredAddress } from "@/lib/load-execution";
 import { LanePriceChip } from "@/components/lane-price-chip";
 import { LoadTemplatesPanel, type LoadTemplate } from "@/components/load-templates-panel";
 import { LumberSpecForm } from "@/components/lumber-spec-form";
+import { PostFormSection } from "@/components/post-form-section";
 import { RecentPostsPicker } from "@/components/recent-posts-picker";
+import {
+  SaveLaneAfterPostModal,
+  type SaveLaneDraft,
+} from "@/components/save-lane-after-post-modal";
 import {
   SavedLanesPanel,
   type LaneRequiredKey,
@@ -59,12 +64,73 @@ const emptyLoc: PuDel = {
   appointment: "",
 };
 
+type OrderRow = {
+  shipRef: string;
+  customerOrderNo: string;
+  poNumber: string;
+  customerName: string;
+};
+
+const emptyOrder = (): OrderRow => ({
+  shipRef: "",
+  customerOrderNo: "",
+  poNumber: "",
+  customerName: "",
+});
+
+const MULTI_ORDER_START = "--- Multiple orders ---";
+const MULTI_ORDER_END = "--- End multiple orders ---";
+
+type SectionKey =
+  | "lane"
+  | "pickup"
+  | "delivery"
+  | "product"
+  | "requirements"
+  | "services"
+  | "visibility"
+  | "rate";
+
 function hasAnyLumberSpec(spec: LumberSpec): boolean {
   return Object.values(spec).some((v) => {
     if (v === undefined || v === null || v === "") return false;
     if (Array.isArray(v)) return v.length > 0;
     return true;
   });
+}
+
+function orderHasContent(o: OrderRow): boolean {
+  return Boolean(
+    o.shipRef.trim() || o.customerOrderNo.trim() || o.poNumber.trim() || o.customerName.trim(),
+  );
+}
+
+function formatOrderLine(o: OrderRow, index: number): string {
+  const bits: string[] = [];
+  if (o.shipRef.trim()) bits.push(`Ship ref: ${o.shipRef.trim()}`);
+  if (o.customerOrderNo.trim()) bits.push(`Customer order: ${o.customerOrderNo.trim()}`);
+  if (o.poNumber.trim()) bits.push(`PO: ${o.poNumber.trim()}`);
+  if (o.customerName.trim()) bits.push(`Customer: ${o.customerName.trim()}`);
+  return `Order ${index + 1}: ${bits.length ? bits.join("; ") : "(no refs entered)"}`;
+}
+
+/** Rebuild notes so freeform text stays and the multi-order block is replaced cleanly. */
+function mergeNotesWithOrders(freeformNotes: string, orders: OrderRow[]): string {
+  const stripped = freeformNotes
+    .replace(
+      new RegExp(`${MULTI_ORDER_START}[\\s\\S]*?${MULTI_ORDER_END}\\s*`, "g"),
+      "",
+    )
+    .trim();
+  const filled = orders.filter(orderHasContent);
+  if (filled.length <= 1) return stripped;
+  const block = [
+    MULTI_ORDER_START,
+    "Carrier: this load has multiple order numbers at the same pickup.",
+    ...orders.map((o, i) => formatOrderLine(o, i)),
+    MULTI_ORDER_END,
+  ].join("\n");
+  return stripped ? `${stripped}\n\n${block}` : block;
 }
 
 export function SupplierPostLoadForm({
@@ -93,13 +159,41 @@ export function SupplierPostLoadForm({
 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [saveLaneOpen, setSaveLaneOpen] = useState(false);
+  const [saveLaneDraft, setSaveLaneDraft] = useState<SaveLaneDraft | null>(null);
+  const [postedMsg, setPostedMsg] = useState<string | null>(null);
 
-  const [shipRef, setShipRef] = useState("");
-  const [customerOrderNo, setCustomerOrderNo] = useState("");
-  const [poNumber, setPoNumber] = useState("");
-  const [customerName, setCustomerName] = useState("");
+  const [numOrders, setNumOrders] = useState(1);
+  const [orders, setOrders] = useState<OrderRow[]>([emptyOrder()]);
   const [requestedPickupDate, setRequestedPickupDate] = useState("");
   const [requestedDeliveryDate, setRequestedDeliveryDate] = useState("");
+
+  const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>({
+    lane: true,
+    pickup: false,
+    delivery: false,
+    product: false,
+    requirements: false,
+    services: false,
+    visibility: false,
+    rate: false,
+  });
+
+  function setSectionOpen(key: SectionKey, open: boolean) {
+    setOpenSections((prev) => ({ ...prev, [key]: open }));
+  }
+
+  function expandSection(key: SectionKey) {
+    setSectionOpen(key, true);
+    requestAnimationFrame(() => {
+      document.getElementById(`post-section-${key}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  }
+
+  function failInSection(key: SectionKey, message: string) {
+    setErr(message);
+    expandSection(key);
+  }
 
   const [originCity, setOriginCity] = useState("");
   const [originState, setOriginState] = useState("");
@@ -180,7 +274,7 @@ export function SupplierPostLoadForm({
   const onRateBand = useCallback((band: { floor: number; ceiling: number; bandEnforced: true } | null) => {
     setRateBand(band);
   }, []);
-  const [rateMode, setRateMode] = useState<"TAKE_IT" | "OPEN_BID">("TAKE_IT");
+  const [rateMode, setRateMode] = useState<"TAKE_IT" | "OPEN_BID" | null>(null);
   const [allowCounterOffers, setAllowCounterOffers] = useState(false);
   const [bidWindowHours, setBidWindowHours] = useState("24");
   const [customBidHours, setCustomBidHours] = useState("");
@@ -197,7 +291,7 @@ export function SupplierPostLoadForm({
 
   const [carrierPicklist, setCarrierPicklist] = useState<CarrierPick[]>([]);
   const [blockedCarrierIds, setBlockedCarrierIds] = useState<Set<string>>(new Set());
-  const [carrierVisibilityMode, setCarrierVisibilityMode] = useState<"OPEN" | "TIER_ASSIGNED">("OPEN");
+  const [carrierVisibilityMode, setCarrierVisibilityMode] = useState<"OPEN" | "TIER_ASSIGNED" | null>(null);
   const [visibleTiers, setVisibleTiers] = useState<Set<1 | 2 | 3>>(new Set([1, 2, 3]));
   const [tierCounts, setTierCounts] = useState<{ 1: number; 2: number; 3: number }>({ 1: 0, 2: 0, 3: 0 });
   const [tierStagingEnabled, setTierStagingEnabled] = useState(false);
@@ -222,6 +316,50 @@ export function SupplierPostLoadForm({
       return next.slice(0, n);
     });
   }, [numDeliveries]);
+
+  useEffect(() => {
+    const n = Math.min(4, Math.max(1, numOrders));
+    setOrders((prev) => {
+      const next = [...prev];
+      while (next.length < n) next.push(emptyOrder());
+      return next.slice(0, n);
+    });
+  }, [numOrders]);
+
+  /** When lane city/state/zip are filled, mirror into stop #1 if those stop fields are empty. */
+  useEffect(() => {
+    setPickups((rows) => {
+      if (!rows.length) return rows;
+      const p0 = rows[0];
+      const next0 = {
+        ...p0,
+        city: p0.city.trim() ? p0.city : originCity,
+        state: p0.state.trim() ? p0.state : originState,
+        postal: p0.postal.trim() ? p0.postal : originZip,
+      };
+      if (next0.city === p0.city && next0.state === p0.state && next0.postal === p0.postal) return rows;
+      const next = [...rows];
+      next[0] = next0;
+      return next;
+    });
+  }, [originCity, originState, originZip]);
+
+  useEffect(() => {
+    setDeliveries((rows) => {
+      if (!rows.length) return rows;
+      const d0 = rows[0];
+      const next0 = {
+        ...d0,
+        city: d0.city.trim() ? d0.city : destinationCity,
+        state: d0.state.trim() ? d0.state : destinationState,
+        postal: d0.postal.trim() ? d0.postal : destinationZip,
+      };
+      if (next0.city === d0.city && next0.state === d0.state && next0.postal === d0.postal) return rows;
+      const next = [...rows];
+      next[0] = next0;
+      return next;
+    });
+  }, [destinationCity, destinationState, destinationZip]);
 
   useEffect(() => {
     let cancelled = false;
@@ -283,8 +421,12 @@ export function SupplierPostLoadForm({
     setDeliveries((rows) => rows.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
   }
 
+  function syncOrder(idx: number, patch: Partial<OrderRow>) {
+    setOrders((rows) => rows.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
+  }
+
   /**
-   * Apply a saved-lane to the form. Address-only — explicitly does NOT
+   * Apply a saved-lane to the form. Address (+ optional company) — does NOT
    * touch product/spec/rate/dates, so the user can re-fill those fresh
    * for each shipment without losing anything they already typed.
    */
@@ -296,34 +438,32 @@ export function SupplierPostLoadForm({
     setDestinationState(l.destinationState);
     setDestinationZip(l.destinationZip);
     setLaneSaveMissing(new Set());
-    if (l.originAddress || l.originPhone) {
-      setPickups((rows) => {
-        const next = rows.length ? [...rows] : [{ ...emptyLoc }];
-        next[0] = {
-          ...next[0],
-          address: l.originAddress ?? next[0].address,
-          city: l.originCity || next[0].city,
-          state: l.originState || next[0].state,
-          phone: l.originPhone ?? next[0].phone,
-          postal: l.originZip || next[0].postal,
-        };
-        return next;
-      });
-    }
-    if (l.destinationAddress || l.destinationPhone) {
-      setDeliveries((rows) => {
-        const next = rows.length ? [...rows] : [{ ...emptyLoc }];
-        next[0] = {
-          ...next[0],
-          address: l.destinationAddress ?? next[0].address,
-          city: l.destinationCity || next[0].city,
-          state: l.destinationState || next[0].state,
-          phone: l.destinationPhone ?? next[0].phone,
-          postal: l.destinationZip || next[0].postal,
-        };
-        return next;
-      });
-    }
+    setPickups((rows) => {
+      const next = rows.length ? [...rows] : [{ ...emptyLoc }];
+      next[0] = {
+        ...next[0],
+        companyName: l.originCompanyName?.trim() || next[0].companyName,
+        address: l.originAddress ?? next[0].address,
+        city: l.originCity || next[0].city,
+        state: l.originState || next[0].state,
+        phone: l.originPhone ?? next[0].phone,
+        postal: l.originZip || next[0].postal,
+      };
+      return next;
+    });
+    setDeliveries((rows) => {
+      const next = rows.length ? [...rows] : [{ ...emptyLoc }];
+      next[0] = {
+        ...next[0],
+        companyName: l.destinationCompanyName?.trim() || next[0].companyName,
+        address: l.destinationAddress ?? next[0].address,
+        city: l.destinationCity || next[0].city,
+        state: l.destinationState || next[0].state,
+        phone: l.destinationPhone ?? next[0].phone,
+        postal: l.destinationZip || next[0].postal,
+      };
+      return next;
+    });
   }
 
   /**
@@ -380,7 +520,7 @@ export function SupplierPostLoadForm({
       return;
     }
     if (permits && !permitNote.trim()) {
-      setErr("Permit details are required when Permits is checked.");
+      failInSection("requirements", "Permit details are required when Permits is checked.");
       return;
     }
     if (!requestedPickupDate) {
@@ -395,74 +535,95 @@ export function SupplierPostLoadForm({
       setErr("Delivery date cannot be before pickup date.");
       return;
     }
+    if (!carrierVisibilityMode) {
+      failInSection("visibility", "Choose Carrier Visibility (Open or Tiers only) before publishing.");
+      return;
+    }
+    if (!rateMode) {
+      failInSection("rate", `Choose how carriers get this load (${TAKE_IT_LABEL} or ${OPEN_BID_LABEL}).`);
+      return;
+    }
     const r = rateUsd.trim() === "" ? null : Number(rateUsd);
     if (rateMode === "TAKE_IT" && (r == null || !Number.isFinite(r) || r <= 0)) {
-      setErr(`${TAKE_IT_LABEL} (${currency}) is required — this is the amount you pay.`);
+      failInSection("rate", `${TAKE_IT_LABEL} (${currency}) is required — this is the amount you pay.`);
       return;
     }
     if (rateMode === "OPEN_BID" && r != null && (!Number.isFinite(r) || r <= 0)) {
-      setErr("Target rate must be a positive number, or leave it blank.");
+      failInSection("rate", "Target rate must be a positive number, or leave it blank.");
       return;
     }
     if (r != null && Number.isFinite(r) && r > 0 && rateBand) {
       const side = bandSide(r, rateBand);
       if (side === "low") {
-        setErr(`Rate is too low for this lane — must be at least ${formatMoney(rateBand.floor, currency)}.`);
+        failInSection(
+          "rate",
+          `Rate is too low for this lane — must be at least ${formatMoney(rateBand.floor, currency)}.`,
+        );
         return;
       }
       if (side === "high") {
-        setErr(`Rate is too high for this lane — must be at most ${formatMoney(rateBand.ceiling, currency)}.`);
+        failInSection(
+          "rate",
+          `Rate is too high for this lane — must be at most ${formatMoney(rateBand.ceiling, currency)}.`,
+        );
         return;
       }
     }
     if (rateMode === "OPEN_BID") {
       const hours = Number(customBidHours || bidWindowHours);
       if (!Number.isFinite(hours) || hours < 1 || hours > 72) {
-        setErr("Open Bid window must be between 1 and 72 hours.");
+        failInSection("rate", "Open Bid window must be between 1 and 72 hours.");
         return;
       }
     }
     if (!originCity.trim() || !originState.trim() || !originZip.trim()) {
-      setErr("Origin city, state or province, and postal or ZIP code are required (lane search).");
+      failInSection(
+        "lane",
+        "Origin city, state or province, and postal or ZIP code are required (lane search).",
+      );
       return;
     }
     if (!destinationCity.trim() || !destinationState.trim() || !destinationZip.trim()) {
-      setErr("Destination city, state or province, and postal or ZIP code are required.");
+      failInSection("lane", "Destination city, state or province, and postal or ZIP code are required.");
       return;
     }
     if (!pickups[0]?.companyName.trim()) {
-      setErr("Pickup company name is required (who loads the truck).");
+      failInSection("pickup", "Pickup company name is required (who loads the truck).");
       return;
     }
     if (!pickups[0]?.address.trim()) {
-      setErr("Pickup 1 address is required.");
+      failInSection("pickup", "Pickup 1 address is required.");
       return;
     }
     if (!deliveries[0]?.companyName.trim()) {
-      setErr("Delivery company name is required (who receives the truck).");
+      failInSection("delivery", "Delivery company name is required (who receives the truck).");
       return;
     }
     if (!deliveries[0]?.address.trim()) {
-      setErr("Delivery 1 address is required.");
+      failInSection("delivery", "Delivery 1 address is required.");
       return;
     }
 
     if (carrierVisibilityMode === "TIER_ASSIGNED" && visibleTiers.size === 0) {
-      setErr("Tier visibility: select at least one group (T1, T2, or T3) — or choose open visibility.");
+      failInSection(
+        "visibility",
+        "Tier visibility: select at least one group (T1, T2, or T3) — or choose open visibility.",
+      );
       return;
     }
 
     const crossBorder = pickupCountry !== deliveryCountry;
+    const primaryOrder = orders[0] ?? emptyOrder();
+    const mergedNotes = mergeNotesWithOrders(notes, orders);
 
     const extendedPosting = {
       commodity: "Lumber",
-      shipRef: shipRef.trim() || undefined,
-      customerOrderNo: customerOrderNo.trim() || undefined,
-      poNumber: poNumber.trim() || undefined,
-      customerName: customerName.trim() || undefined,
+      shipRef: primaryOrder.shipRef.trim() || undefined,
+      customerOrderNo: primaryOrder.customerOrderNo.trim() || undefined,
+      poNumber: primaryOrder.poNumber.trim() || undefined,
+      customerName: primaryOrder.customerName.trim() || undefined,
       pickupCountry,
       deliveryCountry,
-      // Shipment-level dates only — stamped onto every location for downstream sheets.
       pickups: pickups.map((p, i) => ({
         ...p,
         index: i + 1,
@@ -513,7 +674,7 @@ export function SupplierPostLoadForm({
         other: ppeOther.trim() || undefined,
       },
       currency,
-      notes: notes.trim() || undefined,
+      notes: mergedNotes || undefined,
       tenderUrl: tenderUrl.trim() || undefined,
       crossBorder: crossBorder
         ? {
@@ -589,7 +750,31 @@ export function SupplierPostLoadForm({
       setErr(typeof data.error === "string" ? data.error : JSON.stringify(data.error ?? "Post failed."));
       return;
     }
-    onPosted(`Posted ${data.data?.referenceNumber ?? "load"}.`);
+    const msg = `Posted ${data.data?.referenceNumber ?? "load"}.`;
+    setPostedMsg(msg);
+    setSaveLaneDraft({
+      label: `${originCity.trim()}, ${originState.trim()} → ${destinationCity.trim()}, ${destinationState.trim()}`,
+      originCity: originCity.trim(),
+      originState: originState.trim(),
+      originZip: originZip.trim(),
+      originAddress: pickups[0]?.address.trim() ?? "",
+      originPhone: pickups[0]?.phone.trim() ?? "",
+      originCompanyName: pickups[0]?.companyName.trim() ?? "",
+      destinationCity: destinationCity.trim(),
+      destinationState: destinationState.trim(),
+      destinationZip: destinationZip.trim(),
+      destinationAddress: deliveries[0]?.address.trim() ?? "",
+      destinationPhone: deliveries[0]?.phone.trim() ?? "",
+      destinationCompanyName: deliveries[0]?.companyName.trim() ?? "",
+    });
+    setSaveLaneOpen(true);
+  }
+
+  function finishAfterSaveLane() {
+    setSaveLaneOpen(false);
+    setSaveLaneDraft(null);
+    onPosted(postedMsg ?? "Posted load.");
+    setPostedMsg(null);
   }
 
   return (
@@ -619,7 +804,19 @@ export function SupplierPostLoadForm({
         </div>
       )}
       {err && <p className={`${pageLayout ? "" : "mt-2"} text-sm text-red-800`}>{err}</p>}
-      <form className="mt-3 space-y-6" onSubmit={submit}>
+      <form
+        className="mt-3 space-y-4"
+        onSubmit={submit}
+        onInvalid={(e) => {
+          const target = e.target as HTMLElement | null;
+          if (!target) return;
+          const section = target.closest("section[id^='post-section-']");
+          const id = section?.id?.replace("post-section-", "") as SectionKey | undefined;
+          if (id && id in openSections && !openSections[id]) {
+            expandSection(id);
+          }
+        }}
+      >
         <AddressDataLists />
         {showEntryPanels && (
           <>
@@ -632,11 +829,13 @@ export function SupplierPostLoadForm({
                 originZip,
                 originAddress: pickups[0]?.address,
                 originPhone: pickups[0]?.phone,
+                originCompanyName: pickups[0]?.companyName,
                 destinationCity,
                 destinationState,
                 destinationZip,
                 destinationAddress: deliveries[0]?.address,
                 destinationPhone: deliveries[0]?.phone,
+                destinationCompanyName: deliveries[0]?.companyName,
               })}
               getProductSnapshot={() => ({
                 originCity,
@@ -678,232 +877,294 @@ export function SupplierPostLoadForm({
             <RecentPostsPicker onLoad={applyTemplate} />
           </>
         )}
-        <section className="rounded border border-emerald-200 bg-white/90 p-3">
-          <h4 className="text-xs font-bold uppercase tracking-wide text-emerald-900">Priority</h4>
-          <div className="mt-2">
-            <RadioChoice
-              label="Shipment type"
-              name="load-priority"
-              value={isRush ? "rush" : "standard"}
-              onChange={(v) => setIsRush(v === "rush")}
-              options={[
-                { value: "standard", label: "Standard", description: "Normal transit window" },
-                { value: "rush", label: "Rush", description: "Time-critical — flag for carriers" },
-              ]}
-            />
-          </div>
-        </section>
+        <PostFormSection id="post-section-priority" title="Priority" collapsible={false} open>
+          <RadioChoice
+            label="Shipment type"
+            name="load-priority"
+            value={isRush ? "rush" : "standard"}
+            onChange={(v) => setIsRush(v === "rush")}
+            options={[
+              { value: "standard", label: "Standard", description: "Normal transit window" },
+              { value: "rush", label: "Rush", description: "Time-critical — flag for carriers" },
+            ]}
+          />
+        </PostFormSection>
 
-        <section className="rounded border border-emerald-200 bg-white/90 p-3">
-          <h4 className="text-xs font-bold uppercase tracking-wide text-emerald-900">Basic</h4>
-          <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            <input className="rounded border px-2 py-2 text-sm" placeholder="Ref / ship # (optional)" value={shipRef} onChange={(e) => setShipRef(e.target.value)} />
-            <input className="rounded border px-2 py-2 text-sm" placeholder="Customer order # (optional)" value={customerOrderNo} onChange={(e) => setCustomerOrderNo(e.target.value)} />
-            <input className="rounded border px-2 py-2 text-sm" placeholder="PO # (optional)" value={poNumber} onChange={(e) => setPoNumber(e.target.value)} />
-            <input className="rounded border px-2 py-2 text-sm" placeholder="Customer name (optional)" value={customerName} onChange={(e) => setCustomerName(e.target.value)} />
-            <label className="flex flex-col text-xs text-zinc-600">
-              Requested pickup date *
-              <input
-                type="date"
-                required
-                className="mt-1 rounded border px-2 py-2 text-sm"
-                value={requestedPickupDate}
-                onChange={(e) => setRequestedPickupDate(e.target.value)}
-              />
+        <PostFormSection id="post-section-order" title="Order Info" collapsible={false} open>
+          <div className="mb-3 flex flex-wrap items-center gap-3">
+            <label className="text-xs text-zinc-600">
+              # of orders
+              <select
+                className="ml-1 rounded border px-2 py-1 text-sm"
+                value={numOrders}
+                onChange={(e) => setNumOrders(Number(e.target.value))}
+              >
+                {[1, 2, 3, 4].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
             </label>
-            <label className="flex flex-col text-xs text-zinc-600">
-              Expected delivery date *
-              <input
-                type="date"
-                required
-                className="mt-1 rounded border px-2 py-2 text-sm"
-                value={requestedDeliveryDate}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setRequestedDeliveryDate(v);
-                  setDeliveries((rows) =>
-                    rows.map((r, i) => (i === 0 ? { ...r, date: v || r.date } : r)),
-                  );
-                }}
-              />
-            </label>
+            {numOrders > 1 ? (
+              <p className="text-xs text-zinc-500">
+                Extra orders are written into Notes so carriers see every order number after booking.
+              </p>
+            ) : null}
           </div>
-        </section>
+          <div className="space-y-4">
+            {orders.map((o, i) => (
+              <div
+                key={i}
+                className={`grid gap-2 sm:grid-cols-2 lg:grid-cols-3 ${i > 0 ? "border-t border-stone-100 pt-3" : ""}`}
+              >
+                {numOrders > 1 ? (
+                  <p className="text-xs font-semibold text-zinc-700 sm:col-span-2 lg:col-span-3">
+                    Order {i + 1}
+                    {i === 0 ? " (primary — shows on paperwork fields)" : ""}
+                  </p>
+                ) : null}
+                <input
+                  className="rounded border px-2 py-2 text-sm"
+                  placeholder="Ref / ship # (optional)"
+                  value={o.shipRef}
+                  onChange={(e) => syncOrder(i, { shipRef: e.target.value })}
+                />
+                <input
+                  className="rounded border px-2 py-2 text-sm"
+                  placeholder="Customer order # (optional)"
+                  value={o.customerOrderNo}
+                  onChange={(e) => syncOrder(i, { customerOrderNo: e.target.value })}
+                />
+                <input
+                  className="rounded border px-2 py-2 text-sm"
+                  placeholder="PO # (optional)"
+                  value={o.poNumber}
+                  onChange={(e) => syncOrder(i, { poNumber: e.target.value })}
+                />
+                <input
+                  className="rounded border px-2 py-2 text-sm"
+                  placeholder="Customer name (optional)"
+                  value={o.customerName}
+                  onChange={(e) => syncOrder(i, { customerName: e.target.value })}
+                />
+              </div>
+            ))}
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              <label className="flex flex-col text-xs text-zinc-600">
+                Requested pickup date *
+                <input
+                  type="date"
+                  required
+                  className="mt-1 rounded border px-2 py-2 text-sm"
+                  value={requestedPickupDate}
+                  onChange={(e) => setRequestedPickupDate(e.target.value)}
+                />
+              </label>
+              <label className="flex flex-col text-xs text-zinc-600">
+                Expected delivery date *
+                <input
+                  type="date"
+                  required
+                  className="mt-1 rounded border px-2 py-2 text-sm"
+                  value={requestedDeliveryDate}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setRequestedDeliveryDate(v);
+                    setDeliveries((rows) =>
+                      rows.map((r, i) => (i === 0 ? { ...r, date: v || r.date } : r)),
+                    );
+                  }}
+                />
+              </label>
+            </div>
+          </div>
+        </PostFormSection>
 
-        <section
-          id="post-lane-fields"
-          className={`rounded border bg-white/90 p-3 ${
-            laneSaveMissing.size > 0 ? "border-red-400 ring-1 ring-red-300" : "border-emerald-200"
-          }`}
+        <PostFormSection
+          id="post-section-lane"
+          title={laneSaveMissing.size > 0 ? "Lane *" : "Lane"}
+          open={openSections.lane}
+          onOpenChange={(o) => setSectionOpen("lane", o)}
+          summary={
+            [originCity, originState, destinationCity, destinationState].filter(Boolean).join(" → ") ||
+            "City / state / postal for the board"
+          }
+          className={laneSaveMissing.size > 0 ? "ring-1 ring-red-300" : ""}
         >
-          <h4
-            className={`text-xs font-bold uppercase tracking-wide ${
-              laneSaveMissing.size > 0 ? "text-red-800" : "text-emerald-900"
-            }`}
-          >
-            Lane
-            {laneSaveMissing.size > 0 ? <span className="ml-1 text-red-600">*</span> : null}
-          </h4>
-          <p className="mt-1 text-xs text-zinc-500">
-            City / state / postal for the open board and rate tools. Searching a pickup or delivery address below will
-            fill these when they are empty.
-          </p>
-          {laneSaveMissing.size > 0 ? (
-            <p className="mt-1 text-xs font-medium text-red-700">
-              Required for Save lane: origin and destination city, state, and zip.
+          <div id="post-lane-fields">
+            <p className="text-xs text-zinc-500">
+              Search origin and destination first. City / state / postal fields appear below and auto-fill from search.
             </p>
-          ) : null}
-          <div className="mt-2 sm:col-span-full">
-            <PlaceAutocomplete
-              mode="city"
-              label="Search origin city (fills city, state, postal)"
-              onResolved={(p) => {
-                const lane = placeLaneFields(p);
-                if (lane.city) {
-                  setOriginCity(lane.city);
-                  clearLaneSaveMissing("originCity");
-                }
-                if (lane.state) {
-                  setOriginState(lane.state);
-                  clearLaneSaveMissing("originState");
-                }
-                if (lane.zip) {
-                  setOriginZip(lane.zip);
-                  clearLaneSaveMissing("originZip");
-                }
-                if (p.countryCode === "CA") setPickupCountry("CANADA");
-                if (p.countryCode === "US") setPickupCountry("USA");
-              }}
-            />
+            {laneSaveMissing.size > 0 ? (
+              <p className="mt-1 text-xs font-medium text-red-700">
+                Required for Save lane: origin and destination city, state, and zip.
+              </p>
+            ) : null}
+            <div className="mt-2">
+              <PlaceAutocomplete
+                mode="city"
+                label="Search origin city (fills city, state, postal)"
+                onResolved={(p) => {
+                  const lane = placeLaneFields(p);
+                  if (lane.city) {
+                    setOriginCity(lane.city);
+                    clearLaneSaveMissing("originCity");
+                  }
+                  if (lane.state) {
+                    setOriginState(lane.state);
+                    clearLaneSaveMissing("originState");
+                  }
+                  if (lane.zip) {
+                    setOriginZip(lane.zip);
+                    clearLaneSaveMissing("originZip");
+                  }
+                  if (p.countryCode === "CA") setPickupCountry("CANADA");
+                  if (p.countryCode === "US") setPickupCountry("USA");
+                }}
+              />
+            </div>
+            <div className="mt-2">
+              <PlaceAutocomplete
+                mode="city"
+                label="Search destination city (fills city, state, postal)"
+                onResolved={(p) => {
+                  const lane = placeLaneFields(p);
+                  if (lane.city) {
+                    setDestinationCity(lane.city);
+                    clearLaneSaveMissing("destinationCity");
+                  }
+                  if (lane.state) {
+                    setDestinationState(lane.state);
+                    clearLaneSaveMissing("destinationState");
+                  }
+                  if (lane.zip) {
+                    setDestinationZip(lane.zip);
+                    clearLaneSaveMissing("destinationZip");
+                  }
+                  if (p.countryCode === "CA") setDeliveryCountry("CANADA");
+                  if (p.countryCode === "US") setDeliveryCountry("USA");
+                }}
+              />
+            </div>
+            <div className="mt-3 grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
+              <label className="block text-[11px] font-medium text-zinc-600">
+                Origin city {laneSaveMissing.has("originCity") ? <span className="text-red-600">*</span> : "*"}
+                <input
+                  className={`mt-0.5 ${laneFieldClass("originCity")}`}
+                  placeholder="Origin city"
+                  value={originCity}
+                  onChange={(e) => {
+                    setOriginCity(e.target.value);
+                    if (e.target.value.trim()) clearLaneSaveMissing("originCity");
+                  }}
+                  list="recent-origin-cities"
+                  autoComplete="off"
+                  required
+                  aria-invalid={laneSaveMissing.has("originCity")}
+                />
+              </label>
+              <label className="block text-[11px] font-medium text-zinc-600">
+                State / prov {laneSaveMissing.has("originState") ? <span className="text-red-600">*</span> : "*"}
+                <input
+                  className={`mt-0.5 ${laneFieldClass("originState")}`}
+                  placeholder="State / prov"
+                  maxLength={2}
+                  value={originState}
+                  onChange={(e) => {
+                    setOriginState(e.target.value);
+                    if (e.target.value.trim()) clearLaneSaveMissing("originState");
+                  }}
+                  list="recent-origin-states"
+                  autoComplete="off"
+                  required
+                  aria-invalid={laneSaveMissing.has("originState")}
+                />
+              </label>
+              <label className="block text-[11px] font-medium text-zinc-600">
+                Origin postal / ZIP {laneSaveMissing.has("originZip") ? <span className="text-red-600">*</span> : "*"}
+                <input
+                  className={`mt-0.5 ${laneFieldClass("originZip")}`}
+                  placeholder="Origin postal / ZIP"
+                  value={originZip}
+                  onChange={(e) => {
+                    setOriginZip(e.target.value);
+                    if (e.target.value.trim()) clearLaneSaveMissing("originZip");
+                  }}
+                  list="recent-origin-zips"
+                  autoComplete="off"
+                  required
+                  aria-invalid={laneSaveMissing.has("originZip")}
+                />
+              </label>
+              <label className="block text-[11px] font-medium text-zinc-600">
+                Dest city {laneSaveMissing.has("destinationCity") ? <span className="text-red-600">*</span> : "*"}
+                <input
+                  className={`mt-0.5 ${laneFieldClass("destinationCity")}`}
+                  placeholder="Dest city"
+                  value={destinationCity}
+                  onChange={(e) => {
+                    setDestinationCity(e.target.value);
+                    if (e.target.value.trim()) clearLaneSaveMissing("destinationCity");
+                  }}
+                  list="recent-destination-cities"
+                  autoComplete="off"
+                  required
+                  aria-invalid={laneSaveMissing.has("destinationCity")}
+                />
+              </label>
+              <label className="block text-[11px] font-medium text-zinc-600">
+                State / prov {laneSaveMissing.has("destinationState") ? <span className="text-red-600">*</span> : "*"}
+                <input
+                  className={`mt-0.5 ${laneFieldClass("destinationState")}`}
+                  placeholder="State / prov"
+                  maxLength={2}
+                  value={destinationState}
+                  onChange={(e) => {
+                    setDestinationState(e.target.value);
+                    if (e.target.value.trim()) clearLaneSaveMissing("destinationState");
+                  }}
+                  list="recent-destination-states"
+                  autoComplete="off"
+                  required
+                  aria-invalid={laneSaveMissing.has("destinationState")}
+                />
+              </label>
+              <label className="block text-[11px] font-medium text-zinc-600">
+                Dest postal / ZIP {laneSaveMissing.has("destinationZip") ? <span className="text-red-600">*</span> : "*"}
+                <input
+                  className={`mt-0.5 ${laneFieldClass("destinationZip")}`}
+                  placeholder="Dest postal / ZIP"
+                  value={destinationZip}
+                  onChange={(e) => {
+                    setDestinationZip(e.target.value);
+                    if (e.target.value.trim()) clearLaneSaveMissing("destinationZip");
+                  }}
+                  list="recent-destination-zips"
+                  autoComplete="off"
+                  required
+                  aria-invalid={laneSaveMissing.has("destinationZip")}
+                />
+              </label>
+            </div>
           </div>
-          <div className="mt-2 grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
-            <label className="block text-[11px] font-medium text-zinc-600">
-              Origin city {laneSaveMissing.has("originCity") ? <span className="text-red-600">*</span> : "*"}
-              <input
-                className={`mt-0.5 ${laneFieldClass("originCity")}`}
-                placeholder="Origin city"
-                value={originCity}
-                onChange={(e) => {
-                  setOriginCity(e.target.value);
-                  if (e.target.value.trim()) clearLaneSaveMissing("originCity");
-                }}
-                list="recent-origin-cities"
-                autoComplete="off"
-                required
-                aria-invalid={laneSaveMissing.has("originCity")}
-              />
-            </label>
-            <label className="block text-[11px] font-medium text-zinc-600">
-              State / prov {laneSaveMissing.has("originState") ? <span className="text-red-600">*</span> : "*"}
-              <input
-                className={`mt-0.5 ${laneFieldClass("originState")}`}
-                placeholder="State / prov"
-                maxLength={2}
-                value={originState}
-                onChange={(e) => {
-                  setOriginState(e.target.value);
-                  if (e.target.value.trim()) clearLaneSaveMissing("originState");
-                }}
-                list="recent-origin-states"
-                autoComplete="off"
-                required
-                aria-invalid={laneSaveMissing.has("originState")}
-              />
-            </label>
-            <label className="block text-[11px] font-medium text-zinc-600">
-              Origin postal / ZIP {laneSaveMissing.has("originZip") ? <span className="text-red-600">*</span> : "*"}
-              <input
-                className={`mt-0.5 ${laneFieldClass("originZip")}`}
-                placeholder="Origin postal / ZIP"
-                value={originZip}
-                onChange={(e) => {
-                  setOriginZip(e.target.value);
-                  if (e.target.value.trim()) clearLaneSaveMissing("originZip");
-                }}
-                list="recent-origin-zips"
-                autoComplete="off"
-                required
-                aria-invalid={laneSaveMissing.has("originZip")}
-              />
-            </label>
-            <label className="block text-[11px] font-medium text-zinc-600">
-              Dest city {laneSaveMissing.has("destinationCity") ? <span className="text-red-600">*</span> : "*"}
-              <input
-                className={`mt-0.5 ${laneFieldClass("destinationCity")}`}
-                placeholder="Dest city"
-                value={destinationCity}
-                onChange={(e) => {
-                  setDestinationCity(e.target.value);
-                  if (e.target.value.trim()) clearLaneSaveMissing("destinationCity");
-                }}
-                list="recent-destination-cities"
-                autoComplete="off"
-                required
-                aria-invalid={laneSaveMissing.has("destinationCity")}
-              />
-            </label>
-            <label className="block text-[11px] font-medium text-zinc-600">
-              State / prov {laneSaveMissing.has("destinationState") ? <span className="text-red-600">*</span> : "*"}
-              <input
-                className={`mt-0.5 ${laneFieldClass("destinationState")}`}
-                placeholder="State / prov"
-                maxLength={2}
-                value={destinationState}
-                onChange={(e) => {
-                  setDestinationState(e.target.value);
-                  if (e.target.value.trim()) clearLaneSaveMissing("destinationState");
-                }}
-                list="recent-destination-states"
-                autoComplete="off"
-                required
-                aria-invalid={laneSaveMissing.has("destinationState")}
-              />
-            </label>
-            <label className="block text-[11px] font-medium text-zinc-600">
-              Dest postal / ZIP {laneSaveMissing.has("destinationZip") ? <span className="text-red-600">*</span> : "*"}
-              <input
-                className={`mt-0.5 ${laneFieldClass("destinationZip")}`}
-                placeholder="Dest postal / ZIP"
-                value={destinationZip}
-                onChange={(e) => {
-                  setDestinationZip(e.target.value);
-                  if (e.target.value.trim()) clearLaneSaveMissing("destinationZip");
-                }}
-                list="recent-destination-zips"
-                autoComplete="off"
-                required
-                aria-invalid={laneSaveMissing.has("destinationZip")}
-              />
-            </label>
-          </div>
-          <div className="mt-2">
-            <PlaceAutocomplete
-              mode="city"
-              label="Search destination city (fills city, state, postal)"
-              onResolved={(p) => {
-                const lane = placeLaneFields(p);
-                if (lane.city) {
-                  setDestinationCity(lane.city);
-                  clearLaneSaveMissing("destinationCity");
-                }
-                if (lane.state) {
-                  setDestinationState(lane.state);
-                  clearLaneSaveMissing("destinationState");
-                }
-                if (lane.zip) {
-                  setDestinationZip(lane.zip);
-                  clearLaneSaveMissing("destinationZip");
-                }
-                if (p.countryCode === "CA") setDeliveryCountry("CANADA");
-                if (p.countryCode === "US") setDeliveryCountry("USA");
-              }}
-            />
-          </div>
-        </section>
+        </PostFormSection>
 
-        <section className="rounded border border-emerald-200 bg-white/90 p-3">
-          <h4 className="text-xs font-bold uppercase tracking-wide text-emerald-900">Pickup</h4>
-          <div className="mt-2 flex flex-wrap gap-3">
+        <PostFormSection
+          id="post-section-pickup"
+          title="Pick up Details"
+          open={openSections.pickup}
+          onOpenChange={(o) => setSectionOpen("pickup", o)}
+          summary={
+            pickups[0]?.companyName ||
+            [pickups[0]?.city, pickups[0]?.state].filter(Boolean).join(", ") ||
+            "Company, address, window"
+          }
+        >
+          <p className="mb-2 text-xs text-zinc-500">
+            Lane city / state / postal fill in automatically when set above. Search for a street address if you need it; company name is required.
+          </p>
+          <div className="flex flex-wrap gap-3">
             <label className="text-xs text-zinc-600">
               # Pickup locations
               <select className="ml-1 rounded border px-2 py-1 text-sm" value={numPickups} onChange={(e) => setNumPickups(Number(e.target.value))}>
@@ -923,9 +1184,14 @@ export function SupplierPostLoadForm({
             </label>
           </div>
           {pickups.map((p, i) => (
-            <div key={i} className="mt-3 grid gap-2 border-t border-emerald-100 pt-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div key={i} className="mt-3 grid gap-2 border-t border-stone-100 pt-3 sm:grid-cols-2 lg:grid-cols-3">
               <p className="text-xs font-semibold text-zinc-700 sm:col-span-2 lg:col-span-3">
                 Pickup Location {i + 1}
+                {i === 0 && (p.city || p.state || p.postal) ? (
+                  <span className="ml-2 font-normal text-zinc-500">
+                    {[p.city, p.state, p.postal].filter(Boolean).join(", ")}
+                  </span>
+                ) : null}
               </p>
               <input
                 className="rounded border px-2 py-2 text-sm sm:col-span-2 lg:col-span-3"
@@ -934,31 +1200,29 @@ export function SupplierPostLoadForm({
                 onChange={(e) => syncPickup(i, { companyName: e.target.value })}
                 required={i === 0}
               />
-              {(i === 0 || numPickups > 1) && (
-                <div className="sm:col-span-2 lg:col-span-3">
-                  <PlaceAutocomplete
-                    mode="address"
-                    label={i === 0 ? "Search street address (fills address, city, postal)" : `Search pickup location ${i + 1}`}
-                    onResolved={(place) => {
-                      const line = place.line1 || streetLineFromStoredAddress(place.formattedAddress, place.zip);
-                      const lane = placeLaneFields(place);
-                      syncPickup(i, {
-                        address: line,
-                        city: lane.city || p.city,
-                        state: lane.state || p.state,
-                        postal: lane.zip || p.postal,
-                      });
-                      if (i === 0) {
-                        if (lane.city) setOriginCity(lane.city);
-                        if (lane.state) setOriginState(lane.state);
-                        if (lane.zip) setOriginZip(lane.zip);
-                        if (place.countryCode === "CA") setPickupCountry("CANADA");
-                        if (place.countryCode === "US") setPickupCountry("USA");
-                      }
-                    }}
-                  />
-                </div>
-              )}
+              <div className="sm:col-span-2 lg:col-span-3">
+                <PlaceAutocomplete
+                  mode="address"
+                  label={i === 0 ? "Search street address (fills address, city, postal)" : `Search pickup location ${i + 1}`}
+                  onResolved={(place) => {
+                    const line = place.line1 || streetLineFromStoredAddress(place.formattedAddress, place.zip);
+                    const lane = placeLaneFields(place);
+                    syncPickup(i, {
+                      address: line,
+                      city: lane.city || p.city,
+                      state: lane.state || p.state,
+                      postal: lane.zip || p.postal,
+                    });
+                    if (i === 0) {
+                      if (lane.city) setOriginCity(lane.city);
+                      if (lane.state) setOriginState(lane.state);
+                      if (lane.zip) setOriginZip(lane.zip);
+                      if (place.countryCode === "CA") setPickupCountry("CANADA");
+                      if (place.countryCode === "US") setPickupCountry("USA");
+                    }
+                  }}
+                />
+              </div>
               <input className="rounded border px-2 py-2 text-sm sm:col-span-2" placeholder="Address *" value={p.address} onChange={(e) => syncPickup(i, { address: e.target.value })} required={i === 0} />
               <input className="rounded border px-2 py-2 text-sm" placeholder="Postal / ZIP *" value={p.postal} onChange={(e) => syncPickup(i, { postal: e.target.value })} list="recent-origin-zips" autoComplete="off" required={i === 0} />
               <input className="rounded border px-2 py-2 text-sm" placeholder="Contact phone number" value={p.phone} onChange={(e) => syncPickup(i, { phone: e.target.value })} />
@@ -967,11 +1231,23 @@ export function SupplierPostLoadForm({
               <input className="rounded border px-2 py-2 text-sm sm:col-span-2" placeholder="Appointment info" value={p.appointment} onChange={(e) => syncPickup(i, { appointment: e.target.value })} />
             </div>
           ))}
-        </section>
+        </PostFormSection>
 
-        <section className="rounded border border-emerald-200 bg-white/90 p-3">
-          <h4 className="text-xs font-bold uppercase tracking-wide text-emerald-900">Delivery</h4>
-          <div className="mt-2 flex flex-wrap gap-3">
+        <PostFormSection
+          id="post-section-delivery"
+          title="Delivery Details"
+          open={openSections.delivery}
+          onOpenChange={(o) => setSectionOpen("delivery", o)}
+          summary={
+            deliveries[0]?.companyName ||
+            [deliveries[0]?.city, deliveries[0]?.state].filter(Boolean).join(", ") ||
+            "Company, address, window"
+          }
+        >
+          <p className="mb-2 text-xs text-zinc-500">
+            Lane destination fills in automatically when set above. Search for a street address if you need it; company name is required.
+          </p>
+          <div className="flex flex-wrap gap-3">
             <label className="text-xs text-zinc-600">
               # Delivery locations
               <select className="ml-1 rounded border px-2 py-1 text-sm" value={numDeliveries} onChange={(e) => setNumDeliveries(Number(e.target.value))}>
@@ -991,9 +1267,14 @@ export function SupplierPostLoadForm({
             </label>
           </div>
           {deliveries.map((d, i) => (
-            <div key={i} className="mt-3 grid gap-2 border-t border-emerald-100 pt-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div key={i} className="mt-3 grid gap-2 border-t border-stone-100 pt-3 sm:grid-cols-2 lg:grid-cols-3">
               <p className="text-xs font-semibold text-zinc-700 sm:col-span-2 lg:col-span-3">
                 Delivery Location {i + 1}
+                {i === 0 && (d.city || d.state || d.postal) ? (
+                  <span className="ml-2 font-normal text-zinc-500">
+                    {[d.city, d.state, d.postal].filter(Boolean).join(", ")}
+                  </span>
+                ) : null}
               </p>
               <input
                 className="rounded border px-2 py-2 text-sm sm:col-span-2 lg:col-span-3"
@@ -1002,31 +1283,29 @@ export function SupplierPostLoadForm({
                 onChange={(e) => syncDelivery(i, { companyName: e.target.value })}
                 required={i === 0}
               />
-              {(i === 0 || numDeliveries > 1) && (
-                <div className="sm:col-span-2 lg:col-span-3">
-                  <PlaceAutocomplete
-                    mode="address"
-                    label={i === 0 ? "Search street address (fills address, city, postal)" : `Search delivery location ${i + 1}`}
-                    onResolved={(place) => {
-                      const line = place.line1 || streetLineFromStoredAddress(place.formattedAddress, place.zip);
-                      const lane = placeLaneFields(place);
-                      syncDelivery(i, {
-                        address: line,
-                        city: lane.city || d.city,
-                        state: lane.state || d.state,
-                        postal: lane.zip || d.postal,
-                      });
-                      if (i === 0) {
-                        if (lane.city) setDestinationCity(lane.city);
-                        if (lane.state) setDestinationState(lane.state);
-                        if (lane.zip) setDestinationZip(lane.zip);
-                        if (place.countryCode === "CA") setDeliveryCountry("CANADA");
-                        if (place.countryCode === "US") setDeliveryCountry("USA");
-                      }
-                    }}
-                  />
-                </div>
-              )}
+              <div className="sm:col-span-2 lg:col-span-3">
+                <PlaceAutocomplete
+                  mode="address"
+                  label={i === 0 ? "Search street address (fills address, city, postal)" : `Search delivery location ${i + 1}`}
+                  onResolved={(place) => {
+                    const line = place.line1 || streetLineFromStoredAddress(place.formattedAddress, place.zip);
+                    const lane = placeLaneFields(place);
+                    syncDelivery(i, {
+                      address: line,
+                      city: lane.city || d.city,
+                      state: lane.state || d.state,
+                      postal: lane.zip || d.postal,
+                    });
+                    if (i === 0) {
+                      if (lane.city) setDestinationCity(lane.city);
+                      if (lane.state) setDestinationState(lane.state);
+                      if (lane.zip) setDestinationZip(lane.zip);
+                      if (place.countryCode === "CA") setDeliveryCountry("CANADA");
+                      if (place.countryCode === "US") setDeliveryCountry("USA");
+                    }
+                  }}
+                />
+              </div>
               <input className="rounded border px-2 py-2 text-sm sm:col-span-2" placeholder="Address *" value={d.address} onChange={(e) => syncDelivery(i, { address: e.target.value })} required={i === 0} />
               <input className="rounded border px-2 py-2 text-sm" placeholder="Postal / ZIP *" value={d.postal} onChange={(e) => syncDelivery(i, { postal: e.target.value })} list="recent-destination-zips" autoComplete="off" required={i === 0} />
               <input className="rounded border px-2 py-2 text-sm" placeholder="Contact phone number" value={d.phone} onChange={(e) => syncDelivery(i, { phone: e.target.value })} />
@@ -1035,12 +1314,11 @@ export function SupplierPostLoadForm({
               <input className="rounded border px-2 py-2 text-sm sm:col-span-2" placeholder="Appointment info" value={d.appointment} onChange={(e) => syncDelivery(i, { appointment: e.target.value })} />
             </div>
           ))}
-        </section>
+        </PostFormSection>
 
         {pickupCountry !== deliveryCountry && (
-          <section className="rounded border border-amber-200 bg-amber-50/80 p-3">
-            <h4 className="text-xs font-bold uppercase tracking-wide text-amber-900">Cross-border</h4>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          <PostFormSection id="post-section-cross-border" title="Cross-border" collapsible={false} open tone="warn">
+            <div className="grid gap-2 sm:grid-cols-2">
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={papsRequired} onChange={(e) => setPapsRequired(e.target.checked)} />
                 PAPS # applies
@@ -1052,11 +1330,10 @@ export function SupplierPostLoadForm({
               </label>
               {parsRequired && <input className="rounded border px-2 py-2 text-sm" placeholder="PARS / ECI / CCM #" value={parsNumber} onChange={(e) => setParsNumber(e.target.value)} />}
             </div>
-          </section>
+          </PostFormSection>
         )}
 
-        <section className="rounded border border-emerald-200 bg-white/90 p-3">
-          <h4 className="text-xs font-bold uppercase tracking-wide text-emerald-900">Load details</h4>
+        <PostFormSection id="post-section-load-details" title="Load details" collapsible={false} open>
           <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             <label className="text-xs text-zinc-600">
               Equipment *
@@ -1116,13 +1393,26 @@ export function SupplierPostLoadForm({
               <input className="rounded border px-2 py-2 text-sm" placeholder="Length (ft)" value={ltlLengthFt} onChange={(e) => setLtlLengthFt(e.target.value)} />
             </div>
           )}
-        </section>
+        </PostFormSection>
 
-        <LumberSpecForm value={lumber} onChange={setLumber} />
+        <PostFormSection
+          id="post-section-product"
+          title="Product Specs"
+          open={openSections.product}
+          onOpenChange={(o) => setSectionOpen("product", o)}
+          summary="Category, sizes, packaging"
+        >
+          <LumberSpecForm value={lumber} onChange={setLumber} hideChrome />
+        </PostFormSection>
 
-        <section className="rounded border border-emerald-200 bg-white/90 p-3">
-          <h4 className="text-xs font-bold uppercase tracking-wide text-emerald-900">Load Requirements</h4>
-          <p className="mt-1 text-xs text-zinc-500">Check all that apply.</p>
+        <PostFormSection
+          id="post-section-requirements"
+          title="Requirements"
+          open={openSections.requirements}
+          onOpenChange={(o) => setSectionOpen("requirements", o)}
+          summary="Straps, tarp, chains, wash, permits"
+        >
+          <p className="text-xs text-zinc-500">Check all that apply.</p>
           <div className="mt-2 flex flex-wrap gap-4 text-sm">
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={straps} onChange={(e) => setStraps(e.target.checked)} />
@@ -1157,10 +1447,15 @@ export function SupplierPostLoadForm({
               />
             </label>
           )}
-        </section>
+        </PostFormSection>
 
-        <section className="rounded border border-emerald-200 bg-white/90 p-3">
-          <h4 className="text-xs font-bold uppercase tracking-wide text-emerald-900">Services & PPE</h4>
+        <PostFormSection
+          id="post-section-services"
+          title="Services & PPE"
+          open={openSections.services}
+          onOpenChange={(o) => setSectionOpen("services", o)}
+          summary="Instructions, appointments, PPE"
+        >
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
             <textarea className="rounded border px-2 py-2 text-sm" rows={2} placeholder="Pickup requirements / instructions" value={puRequirements} onChange={(e) => setPuRequirements(e.target.value)} />
             <textarea className="rounded border px-2 py-2 text-sm" rows={2} placeholder="Delivery requirements / instructions" value={delRequirements} onChange={(e) => setDelRequirements(e.target.value)} />
@@ -1217,16 +1512,27 @@ export function SupplierPostLoadForm({
             </label>
             <input className="min-w-[12rem] rounded border px-2 py-1 text-sm" placeholder="Other PPE" value={ppeOther} onChange={(e) => setPpeOther(e.target.value)} />
           </div>
-        </section>
+        </PostFormSection>
 
-        <section className="rounded border border-emerald-200 bg-white/90 p-3">
-          <h4 className="text-xs font-bold uppercase tracking-wide text-emerald-900">Carrier Visibility</h4>
-          <p className="mt-1 text-xs text-zinc-600">
+        <PostFormSection
+          id="post-section-visibility"
+          title="Carrier Visibility"
+          open={openSections.visibility}
+          onOpenChange={(o) => setSectionOpen("visibility", o)}
+          summary={
+            carrierVisibilityMode === "OPEN"
+              ? "Open"
+              : carrierVisibilityMode === "TIER_ASSIGNED"
+                ? "Tiers only"
+                : "Required — choose Open or Tiers"
+          }
+        >
+          <p className="text-xs text-zinc-600">
             Manage excluded carriers and tier membership in{" "}
             <a className="font-medium text-lob-navy underline" href="/shipper/carrier-preferences">
               Carrier preferences
             </a>
-            . On each post, choose Open or which tier groups can see this load.
+            . You must choose Open or Tiers before publishing.
           </p>
           <div className="mt-3">
             <RadioChoice
@@ -1378,15 +1684,27 @@ export function SupplierPostLoadForm({
             </div>
           )}
           {carrierPicklist.length === 0 && (
-            <p className="mt-2 text-xs text-zinc-500">No approved carriers in directory — visibility rules optional.</p>
+            <p className="mt-2 text-xs text-zinc-500">No approved carriers in directory — visibility rules still required.</p>
           )}
-        </section>
+        </PostFormSection>
 
-        <section className="rounded border border-emerald-200 bg-white/90 p-3">
-          <h4 className="text-xs font-bold uppercase tracking-wide text-emerald-900">How carriers get this load</h4>
-          <p className="mt-1 text-[11px] text-zinc-500">
+        <PostFormSection
+          id="post-section-rate"
+          title="How carriers get this load"
+          open={openSections.rate}
+          onOpenChange={(o) => setSectionOpen("rate", o)}
+          summary={
+            rateMode === "TAKE_IT"
+              ? TAKE_IT_LABEL
+              : rateMode === "OPEN_BID"
+                ? OPEN_BID_LABEL
+                : "Required — choose Firm Rate or Open Bid"
+          }
+        >
+          <p className="text-[11px] text-zinc-500">
             {TAKE_IT_LABEL} is the rate you pay — carriers book that number. Pair it with Tiers only (above) if you
             want T1 first. {OPEN_BID_LABEL} lets carriers name a price until you Accept one or the window closes.
+            You must choose one before publishing.
           </p>
           <div className="mt-3">
             <RadioChoice
@@ -1509,56 +1827,48 @@ export function SupplierPostLoadForm({
             </p>
             )}
           </div>
-        </section>
+        </PostFormSection>
 
-        <section className="rounded border border-emerald-200 bg-white/90 p-3">
-          <h4 className="text-xs font-bold uppercase tracking-wide text-emerald-900">Additional</h4>
-          <textarea className="mt-2 w-full rounded border px-2 py-2 text-sm" rows={3} placeholder="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
-          <input className="mt-2 w-full rounded border px-2 py-2 text-sm" placeholder="BOL / tender URL (upload to your storage for now)" value={tenderUrl} onChange={(e) => setTenderUrl(e.target.value)} />
-        </section>
+        <PostFormSection id="post-section-additional" title="Additional" collapsible={false} open>
+          <textarea
+            className="w-full rounded border px-2 py-2 text-sm"
+            rows={3}
+            placeholder="Notes (carriers see these after booking)"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+          />
+          {numOrders > 1 ? (
+            <p className="mt-1 text-[11px] text-zinc-500">
+              Extra order numbers are appended here automatically when you publish — carriers will see them on the
+              dispatch / haul paperwork notes.
+            </p>
+          ) : null}
+          <input
+            className="mt-2 w-full rounded border px-2 py-2 text-sm"
+            placeholder="BOL / tender URL (upload to your storage for now)"
+            value={tenderUrl}
+            onChange={(e) => setTenderUrl(e.target.value)}
+          />
+        </PostFormSection>
 
         <div className="flex flex-wrap items-center gap-2 border-t border-stone-100 pt-4">
           <button type="submit" disabled={busy} className={`${lobWoodPrimaryButtonClass} disabled:opacity-50`}>
             {busy ? "Publishing…" : "Publish to board"}
           </button>
-          <SavedLanesPanel
-            variant="save-only"
-            onPick={applyLane}
-            onIncompleteLane={onIncompleteLaneFields}
-            getCurrentLane={() => ({
-              originCity,
-              originState,
-              originZip,
-              originAddress: pickups[0]?.address,
-              originPhone: pickups[0]?.phone,
-              destinationCity,
-              destinationState,
-              destinationZip,
-              destinationAddress: deliveries[0]?.address,
-              destinationPhone: deliveries[0]?.phone,
-            })}
-            getProductSnapshot={() => ({
-              originCity,
-              originState,
-              originZip,
-              destinationCity,
-              destinationState,
-              destinationZip,
-              equipmentType,
-              weightLbs,
-              isRush,
-              isPrivate: false,
-              rateUsd,
-              currency,
-              notes,
-              lumber,
-            })}
-          />
           <button type="button" className="rounded-lg border border-zinc-300 px-4 py-2.5 text-sm" onClick={onCancel}>
             Cancel
           </button>
         </div>
       </form>
+
+      {saveLaneDraft ? (
+        <SaveLaneAfterPostModal
+          open={saveLaneOpen}
+          initial={saveLaneDraft}
+          onSkip={finishAfterSaveLane}
+          onSaved={finishAfterSaveLane}
+        />
+      ) : null}
     </div>
   );
 }

@@ -18,11 +18,13 @@ export type SavedLane = {
   originZip: string;
   originAddress: string | null;
   originPhone: string | null;
+  originCompanyName?: string | null;
   destinationCity: string;
   destinationState: string;
   destinationZip: string;
   destinationAddress: string | null;
   destinationPhone: string | null;
+  destinationCompanyName?: string | null;
   useCount: number;
   lastUsedAt: string | null;
   createdAt: string;
@@ -34,11 +36,13 @@ export type LaneOnlySnapshot = {
   originZip: string;
   originAddress?: string;
   originPhone?: string;
+  originCompanyName?: string;
   destinationCity: string;
   destinationState: string;
   destinationZip: string;
   destinationAddress?: string;
   destinationPhone?: string;
+  destinationCompanyName?: string;
 };
 
 export const LANE_REQUIRED_KEYS = [
@@ -151,6 +155,9 @@ export function SavedLanesPanel({
     setMsgTone("ok");
     onIncompleteLane?.([]);
     try {
+      const includeCompany = Boolean(
+        snap.originCompanyName?.trim() || snap.destinationCompanyName?.trim(),
+      );
       const r = await fetch("/api/lanes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -161,11 +168,14 @@ export function SavedLanesPanel({
           originZip: snap.originZip,
           originAddress: snap.originAddress?.trim() || undefined,
           originPhone: snap.originPhone?.trim() || undefined,
+          originCompanyName: includeCompany ? snap.originCompanyName?.trim() || null : null,
           destinationCity: snap.destinationCity,
           destinationState: snap.destinationState,
           destinationZip: snap.destinationZip,
           destinationAddress: snap.destinationAddress?.trim() || undefined,
           destinationPhone: snap.destinationPhone?.trim() || undefined,
+          destinationCompanyName: includeCompany ? snap.destinationCompanyName?.trim() || null : null,
+          includeCompany,
         }),
       });
       const j = await r.json();
@@ -241,7 +251,9 @@ export function SavedLanesPanel({
     const l = list.find((x) => x.id === picked);
     if (!l) return null;
     const bits: string[] = [];
+    if (l.originCompanyName) bits.push(`PU co: ${l.originCompanyName}`);
     if (l.originAddress) bits.push(`PU: ${l.originAddress}`);
+    if (l.destinationCompanyName) bits.push(`DEL co: ${l.destinationCompanyName}`);
     if (l.destinationAddress) bits.push(`DEL: ${l.destinationAddress}`);
     if (l.useCount > 0) bits.push(`${l.useCount}× used`);
     return bits.join(" · ");

@@ -6,6 +6,7 @@ import { getActorContext } from "@/lib/request-context";
 
 /**
  * Address-only saved lanes for shippers — lighter-weight than LoadTemplate.
+ * Optional company names when shipper chooses "Lane + Company".
  *
  * GET  /api/lanes  → list the company's lanes, sorted by recent use
  * POST /api/lanes  → create a new lane (or upsert by exact route match)
@@ -16,14 +17,26 @@ const upsertSchema = z.object({
   originCity: z.string().trim().min(1).max(80),
   originState: z.string().trim().min(2).max(2),
   originZip: z.string().trim().min(3).max(12),
-  originAddress: z.string().trim().max(120).optional(),
-  originPhone: z.string().trim().max(40).optional(),
+  originAddress: z.string().trim().max(120).optional().nullable(),
+  originPhone: z.string().trim().max(40).optional().nullable(),
+  originCompanyName: z.string().trim().max(120).optional().nullable(),
   destinationCity: z.string().trim().min(1).max(80),
   destinationState: z.string().trim().min(2).max(2),
   destinationZip: z.string().trim().min(3).max(12),
-  destinationAddress: z.string().trim().max(120).optional(),
-  destinationPhone: z.string().trim().max(40).optional(),
+  destinationAddress: z.string().trim().max(120).optional().nullable(),
+  destinationPhone: z.string().trim().max(40).optional().nullable(),
+  destinationCompanyName: z.string().trim().max(120).optional().nullable(),
+  /**
+   * When true, persist company names.
+   * When false / omitted, clear company names on upsert so "Lane only" wins over a prior Lane+Company.
+   */
+  includeCompany: z.boolean().optional(),
 });
+
+function trimOrNull(v: string | null | undefined): string | null {
+  const t = (v ?? "").trim();
+  return t ? t : null;
+}
 
 export async function GET() {
   const actor = await getActorContext();
@@ -59,6 +72,10 @@ export async function POST(req: Request) {
   // update its label / extra fields instead of creating a duplicate row.
   const originState = t.originState.toUpperCase();
   const destinationState = t.destinationState.toUpperCase();
+  const includeCompany = t.includeCompany === true;
+
+  const originCompanyName = includeCompany ? trimOrNull(t.originCompanyName) : null;
+  const destinationCompanyName = includeCompany ? trimOrNull(t.destinationCompanyName) : null;
 
   const existing = await prisma.savedLane.findFirst({
     where: {
@@ -78,10 +95,12 @@ export async function POST(req: Request) {
       where: { id: existing.id },
       data: {
         label: t.label?.trim() || null,
-        originAddress: t.originAddress?.trim() || null,
-        originPhone: t.originPhone?.trim() || null,
-        destinationAddress: t.destinationAddress?.trim() || null,
-        destinationPhone: t.destinationPhone?.trim() || null,
+        originAddress: trimOrNull(t.originAddress),
+        originPhone: trimOrNull(t.originPhone),
+        originCompanyName,
+        destinationAddress: trimOrNull(t.destinationAddress),
+        destinationPhone: trimOrNull(t.destinationPhone),
+        destinationCompanyName,
       },
     });
     return NextResponse.json({ data: updated, deduped: true });
@@ -95,13 +114,15 @@ export async function POST(req: Request) {
       originCity: t.originCity,
       originState,
       originZip: t.originZip,
-      originAddress: t.originAddress?.trim() || null,
-      originPhone: t.originPhone?.trim() || null,
+      originAddress: trimOrNull(t.originAddress),
+      originPhone: trimOrNull(t.originPhone),
+      originCompanyName,
       destinationCity: t.destinationCity,
       destinationState,
       destinationZip: t.destinationZip,
-      destinationAddress: t.destinationAddress?.trim() || null,
-      destinationPhone: t.destinationPhone?.trim() || null,
+      destinationAddress: trimOrNull(t.destinationAddress),
+      destinationPhone: trimOrNull(t.destinationPhone),
+      destinationCompanyName,
     },
   });
 

@@ -20,6 +20,8 @@ type Props = {
   /** full = remaining structured fields; basic = category + description only */
   mode?: "full" | "basic";
   onModeChange?: (mode: "full" | "basic") => void;
+  /** When true, omit outer section chrome (parent accordion provides title). */
+  hideChrome?: boolean;
 };
 
 function num(v: string): number | undefined {
@@ -33,7 +35,7 @@ function num(v: string): number | undefined {
  * Basic = category + free-text description.
  * Full = remaining structured fields (no species/grade/dryness/MC/MBF).
  */
-export function LumberSpecForm({ value, onChange, mode: modeProp, onModeChange }: Props) {
+export function LumberSpecForm({ value, onChange, mode: modeProp, onModeChange, hideChrome = false }: Props) {
   const [internalMode, setInternalMode] = useState<"full" | "basic">("basic");
   const mode = modeProp ?? internalMode;
   const setMode = (m: "full" | "basic") => {
@@ -56,12 +58,15 @@ export function LumberSpecForm({ value, onChange, mode: modeProp, onModeChange }
   const isBulk = value.productCategory === "PELLETS" || value.productCategory === "CHIPS";
   const lengthsText = useMemo(() => (value.lengthsFt ?? []).join(","), [value.lengthsFt]);
 
-  return (
-    <section className="rounded border border-emerald-200 bg-white/90 p-3">
-      <h4 className="text-xs font-bold uppercase tracking-wide text-emerald-900">Product Specs</h4>
-      <p className="mt-1 text-xs text-zinc-500">Tell carriers what they are hauling — keep it simple.</p>
+  const body = (
+    <>
+      {!hideChrome ? (
+        <p className="mt-1 text-xs text-zinc-500">Tell carriers what they are hauling — keep it simple.</p>
+      ) : (
+        <p className="text-xs text-zinc-500">Tell carriers what they are hauling — keep it simple.</p>
+      )}
 
-      <div className="mt-3">
+      <div className={hideChrome ? "mt-3" : "mt-3"}>
         <RadioChoice
           label="Detail level"
           name="product-specs-mode"
@@ -350,6 +355,15 @@ export function LumberSpecForm({ value, onChange, mode: modeProp, onModeChange }
           </label>
         </div>
       )}
+    </>
+  );
+
+  if (hideChrome) return <div>{body}</div>;
+
+  return (
+    <section className="rounded border border-emerald-200 bg-white/90 p-3">
+      <h4 className="text-xs font-bold uppercase tracking-wide text-emerald-900">Product Specs</h4>
+      {body}
     </section>
   );
 }

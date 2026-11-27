@@ -5,7 +5,8 @@ type Option<T extends string> = { value: T; label: string; description?: string 
 type Props<T extends string> = {
   label: string;
   name: string;
-  value: T;
+  /** Null/undefined = nothing selected yet (required choices on post form). */
+  value: T | null | undefined;
   onChange: (value: T) => void;
   options: Option<T>[];
   className?: string;
@@ -20,7 +21,7 @@ export function RadioChoice<T extends string>({ label, name, value, onChange, op
       <legend className="sr-only">{label}</legend>
       <div className="flex flex-wrap items-center gap-4" role="radiogroup" aria-label={label}>
         {options.map((o) => {
-          const selected = value === o.value;
+          const selected = value != null && value === o.value;
           return (
             <label
               key={o.value}
