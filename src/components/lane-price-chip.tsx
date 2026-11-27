@@ -36,7 +36,7 @@ type Props = {
   onBand?: (band: { floor: number; ceiling: number; bandEnforced: true } | null) => void;
   /**
    * When true, still fetches band data for post validation but does not show
-   * market-rate UI (Insights product is deferred for customers).
+   * market-rate UI (Market Intel add-on required for visible averages).
    */
   silent?: boolean;
 };

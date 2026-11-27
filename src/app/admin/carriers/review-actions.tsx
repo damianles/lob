@@ -106,7 +106,7 @@ export function CarrierReviewActions({
         type="button"
         disabled={isPending}
       >
-        {analyticsEnabled ? "Disable analytics" : "Enable analytics"}
+        {analyticsEnabled ? "Disable Market Intel" : "Enable Market Intel"}
       </button>
     </div>
   );

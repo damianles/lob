@@ -89,6 +89,7 @@ export function SupplierPostLoadForm({
 }) {
   const { viewer } = useViewerRole();
   const showFairMarketAdminCopy = viewer.kind === "ADMIN" && !viewer.simulated;
+  const showMarketIntelChip = viewer.marketIntelEnabled;
 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -1500,7 +1501,7 @@ export function SupplierPostLoadForm({
               currency={currency}
               className="self-center"
               onBand={onRateBand}
-              silent
+              silent={!showMarketIntelChip}
             />
             {showFairMarketAdminCopy && (
             <p className="text-xs text-zinc-500">

@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
+import { LaneDecisionStats } from "@/components/lane-decision-stats";
 import { Button } from "@/components/ui/button";
+import { useViewerRole } from "@/components/providers/app-providers";
 import { fetchLaneDecisionContext } from "@/lib/fetch-lane-decision";
 import type { LaneDecisionContext } from "@/lib/lane-decision-types";
 import { formatMoney } from "@/lib/money";
@@ -20,6 +22,7 @@ export function CarrierRateActions({
   myPendingAmount,
   myPendingKind,
   decision,
+  showMarketIntel,
 }: {
   loadId: string;
   offerCurrency: "USD" | "CAD";
@@ -30,7 +33,11 @@ export function CarrierRateActions({
   myPendingAmount?: number | null;
   myPendingKind?: "BID" | "COUNTER" | "TAKE" | null;
   decision?: LaneDecisionContext | null;
+  /** When set, overrides viewer.marketIntelEnabled for server-known entitlement. */
+  showMarketIntel?: boolean;
 }) {
+  const { viewer } = useViewerRole();
+  const marketIntel = showMarketIntel ?? viewer.marketIntelEnabled;
   const router = useRouter();
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
@@ -57,9 +64,9 @@ export function CarrierRateActions({
       setAmount(String(Math.round(myPendingAmount)));
       return;
     }
-    const hint = ctx?.lastBookedRate ?? ctx?.marketAvg;
+    const hint = ctx?.lastBookedRate ?? (marketIntel ? ctx?.marketAvg : null);
     if (hint != null && Number.isFinite(hint)) setAmount(String(Math.round(hint)));
-  }, [amount, myPendingAmount, ctx?.lastBookedRate, ctx?.marketAvg]);
+  }, [amount, myPendingAmount, ctx?.lastBookedRate, ctx?.marketAvg, marketIntel]);
 
   const windowClosed = bidWindowExpiresAt ? new Date(bidWindowExpiresAt) <= new Date() : false;
   const bandHint =
@@ -119,6 +126,7 @@ export function CarrierRateActions({
     setMessage(rateMode === "OPEN_BID" ? "Bid submitted." : "Counter sent to the mill.");
   }
 
+  const stats = marketIntel && ctx ? <LaneDecisionStats ctx={ctx} compact /> : null;
   const showBidForm = rateMode === "OPEN_BID" ? !windowClosed : allowCounterOffers;
   const noteField = showBidForm ? (
     <input
@@ -133,6 +141,7 @@ export function CarrierRateActions({
   if (rateMode === "OPEN_BID") {
     return (
       <div className="space-y-2">
+        {stats}
         <p className="text-[11px] text-zinc-600">
           {OPEN_BID_LABEL}
           {windowClosed ? " — window closed" : ""}
@@ -163,6 +172,7 @@ export function CarrierRateActions({
 
   return (
     <div className="space-y-2">
+      {stats}
       <p className="text-[11px] text-zinc-600">
         {TAKE_IT_LABEL}
         {offeredRateUsd != null ? ` ${formatMoney(offeredRateUsd, offerCurrency)}` : ""}

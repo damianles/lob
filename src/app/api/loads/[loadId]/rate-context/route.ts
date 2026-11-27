@@ -57,6 +57,15 @@ export async function GET(_req: Request, ctx: { params: Promise<{ loadId: string
   const asShipper = isOwner || isRealAdmin;
   const companyId = asShipper ? load.shipperCompanyId : actor.companyId;
 
+  let showMarketIntel = isRealAdmin || actor.role === "ADMIN";
+  if (!showMarketIntel && actor.companyId) {
+    const company = await prisma.company.findUnique({
+      where: { id: actor.companyId },
+      select: { analyticsSubscriber: true },
+    });
+    showMarketIntel = Boolean(company?.analyticsSubscriber);
+  }
+
   const data = await getLaneDecisionContext({
     originState: load.originState,
     destinationState: load.destinationState,
@@ -69,6 +78,17 @@ export async function GET(_req: Request, ctx: { params: Promise<{ loadId: string
     companyId,
     asShipper,
   });
+
+  if (!showMarketIntel) {
+    return NextResponse.json({
+      data: {
+        ...data,
+        marketAvg: null,
+        sampleCount: null,
+        matchLevel: null,
+      },
+    });
+  }
 
   return NextResponse.json({ data });
 }

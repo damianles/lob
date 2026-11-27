@@ -25,6 +25,11 @@ export type ViewerRole = {
   carrierType: CarrierBusinessType | null;
   isOwnerOperator: boolean;
   verified: boolean;
+  /**
+   * Market Intel add-on (DB: Company.analyticsSubscriber). Admins always true.
+   * Controls visible rates/chips/stats; band enforcement stays for everyone.
+   */
+  marketIntelEnabled: boolean;
   /** True when an admin is currently simulating a non-admin role for UX evaluation. */
   simulated: boolean;
   /** The admin's real role kind — only differs from `kind` when simulated. */
@@ -51,6 +56,7 @@ export type MeApiResponse = {
     carrierType: CarrierBusinessType | null;
     isOwnerOperator: boolean;
     verificationStatus: "PENDING" | "APPROVED" | "REJECTED";
+    analyticsSubscriber?: boolean;
   } | null;
   simulated: boolean;
   viewAs: ViewAsApiPayload | null;
@@ -70,6 +76,7 @@ function viewerRoleForCarrierOrg(
   verified: boolean,
   simulated: boolean,
   realKind: ViewerKind,
+  marketIntelEnabled: boolean,
 ): ViewerRole {
   const ct = company?.carrierType ?? null;
   const oo = company?.isOwnerOperator ?? false;
@@ -83,6 +90,7 @@ function viewerRoleForCarrierOrg(
     carrierType: ct,
     isOwnerOperator: oo,
     verified,
+    marketIntelEnabled,
     simulated,
     realKind,
   };
@@ -100,6 +108,7 @@ export function deriveViewerRole(me: MeApiResponse | null | undefined): ViewerRo
       carrierType: null,
       isOwnerOperator: false,
       verified: false,
+      marketIntelEnabled: false,
       simulated: false,
       realKind: "GUEST",
     };
@@ -110,6 +119,8 @@ export function deriveViewerRole(me: MeApiResponse | null | undefined): ViewerRo
   const verified = company?.verificationStatus === "APPROVED";
   const simulated = Boolean(me.simulated);
   const realKind = kindFromRole(me.realRole ?? me.role, companyId);
+  const marketIntelEnabled =
+    me.role === "ADMIN" || me.realRole === "ADMIN" || Boolean(company?.analyticsSubscriber);
 
   const needsCompanyLink =
     !simulated &&
@@ -128,6 +139,7 @@ export function deriveViewerRole(me: MeApiResponse | null | undefined): ViewerRo
       carrierType: null,
       isOwnerOperator: false,
       verified: false,
+      marketIntelEnabled: false,
       simulated,
       realKind,
     };
@@ -144,6 +156,7 @@ export function deriveViewerRole(me: MeApiResponse | null | undefined): ViewerRo
       carrierType: company?.carrierType ?? null,
       isOwnerOperator: company?.isOwnerOperator ?? false,
       verified,
+      marketIntelEnabled: true,
       simulated,
       realKind,
     };
@@ -154,7 +167,7 @@ export function deriveViewerRole(me: MeApiResponse | null | undefined): ViewerRo
     Boolean(company?.carrierType) && company?.supplierKind == null;
 
   if (me.role === "SHIPPER" && company && companyLooksLikeCarrierOnly) {
-    return viewerRoleForCarrierOrg(company, verified, simulated, realKind);
+    return viewerRoleForCarrierOrg(company, verified, simulated, realKind, marketIntelEnabled);
   }
 
   if (me.role === "SHIPPER") {
@@ -173,13 +186,14 @@ export function deriveViewerRole(me: MeApiResponse | null | undefined): ViewerRo
       carrierType: null,
       isOwnerOperator: false,
       verified,
+      marketIntelEnabled,
       simulated,
       realKind,
     };
   }
 
   if (me.role === "DISPATCHER" || me.role === "DRIVER") {
-    return viewerRoleForCarrierOrg(company, verified, simulated, realKind);
+    return viewerRoleForCarrierOrg(company, verified, simulated, realKind, marketIntelEnabled);
   }
 
   return {
@@ -192,6 +206,7 @@ export function deriveViewerRole(me: MeApiResponse | null | undefined): ViewerRo
     carrierType: null,
     isOwnerOperator: false,
     verified,
+    marketIntelEnabled,
     simulated,
     realKind,
   };

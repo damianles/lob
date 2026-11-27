@@ -13,6 +13,7 @@ const ADMIN_LINKS = [
   { href: "/admin/carriers", label: "Carriers" },
   { href: "/admin/suppliers", label: "Suppliers" },
   { href: "/admin/companies", label: "Companies" },
+  { href: "/admin/marketplace-intel", label: "Marketplace Intel" },
   { href: "/admin/test-lab", label: "Test Lab" },
 ] as const;
 

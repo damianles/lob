@@ -25,7 +25,9 @@ export default async function AdminCompaniesPage() {
         <LobBrandStrip />
         <h1 className="mt-4 text-3xl font-bold">Company Subscriptions</h1>
         <p className="mt-2 text-sm text-zinc-600">
-          Enable or disable analytics subscription access for shippers and carriers.
+          Enable or disable Market Intel ($100/mo add-on) for shippers and carriers. Platform billing
+          ($250/mo after 90-day trial) is not collected in-app yet — see{" "}
+          <code className="rounded bg-zinc-100 px-1">src/lib/lob-pricing.ts</code>.
         </p>
 
         <div className="mt-6 overflow-x-auto rounded-lg border bg-white">
@@ -36,7 +38,7 @@ export default async function AdminCompaniesPage() {
                 <th className="p-3">Type</th>
                 <th className="p-3">Verification</th>
                 <th className="p-3">Primary contact</th>
-                <th className="p-3">Analytics</th>
+                <th className="p-3">Market Intel</th>
                 <th className="p-3">Actions</th>
               </tr>
             </thead>

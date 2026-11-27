@@ -8,7 +8,7 @@ import { DEFAULT_CAD_TO_USD_RATE } from "@/lib/money";
 import type { DisplayCurrency } from "@/lib/display-currency";
 
 /**
- * CAD-first display preference for Insights averages and mixed-currency summaries.
+ * CAD-first display preference for Market Intel averages and mixed-currency summaries.
  * Individual loads still show their native currency (CA–CA = CAD, US–US = USD).
  */
 export function DisplayCurrencyPreference({
@@ -45,8 +45,8 @@ export function DisplayCurrencyPreference({
       <h2 className="text-sm font-semibold text-stone-900">Display currency</h2>
       <p className="mt-1 text-xs leading-relaxed text-stone-600">
         LOB is CAD-first. Canada–Canada loads post and book in <strong>CAD</strong>; US–US loads stay in{" "}
-        <strong>USD</strong>. This setting converts Insights averages and mixed summaries when you prefer the other
-        unit (approx. {DEFAULT_CAD_TO_USD_RATE} CAD→USD).
+        <strong>USD</strong>. This setting converts Market Intel averages and mixed summaries when you prefer the
+        other unit (approx. {DEFAULT_CAD_TO_USD_RATE} CAD→USD).
       </p>
       <div className="mt-3">
         <RadioChoice

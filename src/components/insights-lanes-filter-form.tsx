@@ -34,7 +34,7 @@ export function InsightsLanesFilterForm({
   return (
     <form method="get" action="/insights/lanes" className="mt-5 rounded-lg border bg-white p-4">
       <p className="mb-3 text-xs text-zinc-500">
-        Search a city pair to see <strong>market rates</strong> and volume. Example:{" "}
+        Search a city pair for Market Intel rates and volume. Example:{" "}
         <code className="rounded bg-zinc-100 px-1">Fort McMurray, AB -&gt; Edmonton, AB</code>
       </p>
       <input type="hidden" name="period" value={defaultPeriod} />

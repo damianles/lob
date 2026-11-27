@@ -6,6 +6,7 @@ import { notFound, redirect } from "next/navigation";
 import { CarrierRateActions } from "@/components/carrier-rate-actions";
 import { CancelLoadButton } from "@/components/cancel-load-button";
 import { ConvertToFirmRate } from "@/components/convert-to-firm-rate";
+import { LaneDecisionStats } from "@/components/lane-decision-stats";
 import { RateModeBadge } from "@/components/rate-mode-badge";
 import { ShipperBidReviewList } from "@/components/shipper-bid-review-list";
 import { buildCompliancePassport, CarrierScorecard } from "@/components/carrier-scorecard";
@@ -287,7 +288,8 @@ async function renderLoadDetailPage({ params }: { params: Promise<{ loadId: stri
   }
 
   const decisionCompanyId = isShipperOwner || isRealAdmin ? load.shipperCompanyId : effectiveCompanyId;
-  const [decision, repeats] = await Promise.all([
+  const viewerCompanyIdForIntel = effectiveCompanyId;
+  const [decision, repeats, viewerIntel] = await Promise.all([
     actor.role === "DRIVER" || !decisionCompanyId
       ? Promise.resolve(null)
       : getLaneDecisionContext({
@@ -312,7 +314,14 @@ async function renderLoadDetailPage({ params }: { params: Promise<{ loadId: stri
           carrierCompanyIds: load.bids.map((b) => b.carrierCompanyId),
         })
       : Promise.resolve({} as Record<string, number>),
+    viewerCompanyIdForIntel && !isRealAdmin
+      ? prisma.company.findUnique({
+          where: { id: viewerCompanyIdForIntel },
+          select: { analyticsSubscriber: true },
+        })
+      : Promise.resolve(null),
   ]);
+  const showMarketIntel = isRealAdmin || Boolean(viewerIntel?.analyticsSubscriber);
 
   const visibilityActor = { companyId: effectiveCompanyId, role: actor.role };
   const millName = shipperCompanyNameForViewer(load.shipperCompany.legalName, load, visibilityActor);
@@ -495,6 +504,7 @@ async function renderLoadDetailPage({ params }: { params: Promise<{ loadId: stri
                         load.bids.find((b) => b.carrierCompanyId === effectiveCompanyId)?.kind ?? null
                       }
                       decision={isShipperOwner || isRealAdmin ? null : decision}
+                      showMarketIntel={showMarketIntel}
                     />
                   )}
                 </div>
@@ -508,11 +518,16 @@ async function renderLoadDetailPage({ params }: { params: Promise<{ loadId: stri
                   Open Carrier Details before you decide. Accept books that carrier and closes the others. Decline can
                   Leave Alone, Exclude, or Set Tier.
                 </p>
+                {showMarketIntel && decision ? (
+                  <div className="mt-3">
+                    <LaneDecisionStats ctx={decision} />
+                  </div>
+                ) : null}
                 <div className="mt-3">
                   <ShipperBidReviewList
                     loadId={load.id}
                     postedRate={load.offeredRateUsd != null ? Number(load.offeredRateUsd) : null}
-                    marketAvg={null}
+                    marketAvg={showMarketIntel ? decision?.marketAvg ?? null : null}
                     miles={decision?.miles ?? null}
                     bids={load.bids.map((b) => ({
                       id: b.id,
@@ -536,7 +551,14 @@ async function renderLoadDetailPage({ params }: { params: Promise<{ loadId: stri
                   <ConvertToFirmRate
                     loadId={load.id}
                     currency={load.offerCurrency}
-                    defaultRate={load.offeredRateUsd != null ? Number(load.offeredRateUsd) : decision?.marketAvg ?? null}
+                    defaultRate={
+                      load.offeredRateUsd != null
+                        ? Number(load.offeredRateUsd)
+                        : showMarketIntel
+                          ? decision?.marketAvg ?? null
+                          : null
+                    }
+                    showMarketIntel={showMarketIntel}
                   />
                 ) : null}
               </div>

@@ -56,9 +56,9 @@ export const LOB_NAV_ITEMS: LobNavItem[] = [
   },
   {
     id: "insights",
-    href: "/admin/marketplace-intel",
-    label: "Marketplace Intel",
-    hint: "Internal lane & usage analysis (admin only)",
+    href: "/insights",
+    label: "Market Intel",
+    hint: "Lane rates, trends, and market context (paid add-on)",
   },
   {
     id: "carrierProfile",
@@ -86,6 +86,7 @@ const CARRIER_IDS: LobNavId[] = [
   "loads",
   "openBids",
   "capacity",
+  "insights",
   "carrierProfile",
   "notifications",
   "onboarding",
@@ -96,6 +97,7 @@ const SHIPPER_IDS: LobNavId[] = [
   "postLoad",
   "openBids",
   "capacity",
+  "insights",
   "carrierPrefs",
   "notifications",
   "onboarding",

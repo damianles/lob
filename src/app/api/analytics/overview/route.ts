@@ -24,7 +24,7 @@ export async function GET(req: Request) {
     });
     if (!company?.analyticsSubscriber) {
       return NextResponse.json(
-        { error: "Analytics is available for paid subscribers only." },
+        { error: "Market Intel is a paid add-on. Ask LOB ops to enable it on your company." },
         { status: 402 },
       );
     }

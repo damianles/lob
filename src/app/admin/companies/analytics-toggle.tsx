@@ -31,7 +31,7 @@ export function AnalyticsToggle({
         })
       }
     >
-      {enabled ? "Disable analytics" : "Enable analytics"}
+      {enabled ? "Disable Market Intel" : "Enable Market Intel"}
     </button>
   );
 }

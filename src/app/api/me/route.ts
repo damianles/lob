@@ -25,6 +25,7 @@ export async function GET() {
     carrierType: "ASSET_BASED" | "BROKER" | null;
     isOwnerOperator: boolean;
     verificationStatus: "PENDING" | "APPROVED" | "REJECTED";
+    analyticsSubscriber: boolean;
   } | null = null;
 
   if (actor.companyId) {
@@ -38,6 +39,7 @@ export async function GET() {
           carrierType: true,
           isOwnerOperator: true,
           verificationStatus: true,
+          analyticsSubscriber: true,
         },
       });
       if (c) company = c;

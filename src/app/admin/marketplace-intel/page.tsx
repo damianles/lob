@@ -24,11 +24,11 @@ export default async function AdminMarketplaceIntelPage() {
         <LobBrandStrip />
         <h1 className="mt-4 text-3xl font-bold">Marketplace Intel</h1>
         <p className="mt-2 max-w-3xl text-sm text-zinc-600">
-          Internal only. Customer Insights UI is deferred. Lane rates keep writing to{" "}
-          <code className="rounded bg-zinc-100 px-1">LaneRateObservation</code> on every post/book so we can
-          re-enable product analytics later and use this view (or{" "}
-          <code className="rounded bg-zinc-100 px-1">npm run report:marketplace-intel</code>) to target
-          mills and carriers to onboard.
+          Internal ops only (not the customer Market Intel add-on). Lane rates keep writing to{" "}
+          <code className="rounded bg-zinc-100 px-1">LaneRateObservation</code> on every post/book. Use this
+          view or <code className="rounded bg-zinc-100 px-1">npm run report:marketplace-intel</code> to
+          target mills and carriers. Customer Market Intel is gated by{" "}
+          <code className="rounded bg-zinc-100 px-1">analyticsSubscriber</code> on Companies.
         </p>
         <p className="mt-2 text-xs text-zinc-500">
           Last {intel.periodDays} days · generated {new Date(intel.generatedAt).toLocaleString()} ·{" "}

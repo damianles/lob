@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-/** Customer Insights product is deferred — keep routes from 404ing while nav stays hidden. */
+/** Market Intel hub — lane rates are the primary surface. */
 export default function InsightsIndexPage() {
-  redirect("/");
+  redirect("/insights/lanes");
 }

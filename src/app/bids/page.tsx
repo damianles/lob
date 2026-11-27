@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { BidWithdrawButton } from "@/components/bid-withdraw-button";
 import { CarrierRateActions } from "@/components/carrier-rate-actions";
 import { ConvertToFirmRate } from "@/components/convert-to-firm-rate";
+import { LaneDecisionStats } from "@/components/lane-decision-stats";
 import { LobBrandStrip } from "@/components/lob-brand-strip";
 import { LobSidebar } from "@/components/lob-sidebar";
 import { RateModeBadge } from "@/components/rate-mode-badge";
@@ -37,6 +38,14 @@ export default async function OpenBidsPage() {
 
   const isShipper = actor.role === "SHIPPER" && Boolean(actor.companyId);
   const isCarrier = actor.role === "DISPATCHER" || actor.role === "ADMIN";
+  let showMarketIntel = actor.realRole === "ADMIN" || actor.role === "ADMIN";
+  if (!showMarketIntel && actor.companyId) {
+    const company = await prisma.company.findUnique({
+      where: { id: actor.companyId },
+      select: { analyticsSubscriber: true },
+    });
+    showMarketIntel = Boolean(company?.analyticsSubscriber);
+  }
 
   return (
     <main className="min-h-[calc(100vh-3.5rem)] bg-lob-paper text-stone-900">
@@ -53,8 +62,12 @@ export default async function OpenBidsPage() {
                 ? "Accept or Decline Pending Bids and Firm Rate requests. On Decline: Exclude, Set Tier, or Leave Alone."
                 : `${OPEN_BID_LABEL} freight and any bids, counters, or Firm Rate requests you have in play.`}
             </p>
-            {isShipper ? <ShipperOpenBids companyId={actor.companyId!} /> : null}
-            {isCarrier && actor.companyId ? <CarrierOpenBids companyId={actor.companyId} /> : null}
+            {isShipper ? (
+              <ShipperOpenBids companyId={actor.companyId!} showMarketIntel={showMarketIntel} />
+            ) : null}
+            {isCarrier && actor.companyId ? (
+              <CarrierOpenBids companyId={actor.companyId} showMarketIntel={showMarketIntel} />
+            ) : null}
           </div>
         </div>
       </div>
@@ -62,7 +75,13 @@ export default async function OpenBidsPage() {
   );
 }
 
-async function ShipperOpenBids({ companyId }: { companyId: string }) {
+async function ShipperOpenBids({
+  companyId,
+  showMarketIntel,
+}: {
+  companyId: string;
+  showMarketIntel: boolean;
+}) {
   const loads = await prisma.load.findMany({
     where: {
       shipperCompanyId: companyId,
@@ -152,11 +171,16 @@ async function ShipperOpenBids({ companyId }: { companyId: string }) {
               : ""}
             {l.offeredRateUsd != null ? ` · posted ${formatMoney(Number(l.offeredRateUsd), l.offerCurrency)}` : ""}
           </p>
+          {showMarketIntel ? (
+            <div className="mt-3">
+              <LaneDecisionStats ctx={decision} compact />
+            </div>
+          ) : null}
           <div className="mt-4">
             <ShipperBidReviewList
               loadId={l.id}
               postedRate={l.offeredRateUsd != null ? Number(l.offeredRateUsd) : null}
-              marketAvg={null}
+              marketAvg={showMarketIntel ? decision.marketAvg : null}
               miles={decision.miles}
               bids={l.bids.map((b) => ({
                 id: b.id,
@@ -180,7 +204,14 @@ async function ShipperOpenBids({ companyId }: { companyId: string }) {
             <ConvertToFirmRate
               loadId={l.id}
               currency={l.offerCurrency}
-              defaultRate={l.offeredRateUsd != null ? Number(l.offeredRateUsd) : decision.marketAvg}
+              defaultRate={
+                l.offeredRateUsd != null
+                  ? Number(l.offeredRateUsd)
+                  : showMarketIntel
+                    ? decision.marketAvg
+                    : null
+              }
+              showMarketIntel={showMarketIntel}
             />
           ) : null}
         </section>
@@ -189,7 +220,13 @@ async function ShipperOpenBids({ companyId }: { companyId: string }) {
   );
 }
 
-async function CarrierOpenBids({ companyId }: { companyId: string }) {
+async function CarrierOpenBids({
+  companyId,
+  showMarketIntel,
+}: {
+  companyId: string;
+  showMarketIntel: boolean;
+}) {
   const [openBidLoads, myBids] = await Promise.all([
     prisma.load.findMany({
       where: { status: LoadStatus.POSTED, rateMode: LoadRateMode.OPEN_BID },
@@ -295,6 +332,7 @@ async function CarrierOpenBids({ companyId }: { companyId: string }) {
                   bidWindowExpiresAt={l.bidWindowExpiresAt?.toISOString() ?? null}
                   myPendingAmount={l.bids[0] ? Number(l.bids[0].amountUsd) : null}
                   decision={decisions[i]}
+                  showMarketIntel={showMarketIntel}
                 />
               </li>
             ))}
