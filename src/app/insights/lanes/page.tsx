@@ -170,7 +170,13 @@ export default async function LaneAnalyticsPage({
     getLaneQuickOptions(80),
   ]);
 
-  const thinCount = laneRates.filter((r) => r.thinCoverage).length;
+  /** Sample / thin-coverage detail only after a specific lane search — not on the default browse list. */
+  const laneSearchActive = Boolean(
+    quickLane.trim() ||
+      (originCity.trim() && destinationCity.trim()) ||
+      (originCity.trim() && originState.trim()) ||
+      (destinationCity.trim() && destinationState.trim()),
+  );
   const equipmentHeading =
     equipmentType === "*" ? "Any equipment" : equipmentLabel(equipmentType);
 
@@ -201,15 +207,11 @@ export default async function LaneAnalyticsPage({
       <section className="mt-6 rounded-lg border border-zinc-200 bg-white p-4">
         <h2 className="text-lg font-semibold text-zinc-900">Market rates · {equipmentHeading}</h2>
         <p className="mt-1 text-sm text-zinc-600">
-          Typical rate by city pair for the selected equipment. Thin coverage is called out when samples
-          are limited or equipment-specific data is scarce.
+          Typical rate by city pair for the selected equipment.
+          {laneSearchActive
+            ? " Sample count and thin coverage appear for the lane(s) in this search."
+            : " Search a lane to see sample count and coverage strength."}
         </p>
-        {thinCount > 0 ? (
-          <p className="mt-2 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
-            {thinCount} of {laneRates.length} lane{laneRates.length === 1 ? "" : "s"} marked thin coverage.
-            Use those figures with judgment.
-          </p>
-        ) : null}
         {laneRates.length === 0 ? (
           <p className="mt-3 text-sm text-zinc-500">
             {originCity || destinationCity || quickLane
@@ -221,7 +223,9 @@ export default async function LaneAnalyticsPage({
             {laneRates.map((row) => (
               <li
                 key={row.rowKey}
-                className={`border-b border-zinc-100 pb-2 ${row.thinCoverage ? "bg-amber-50/40" : ""}`}
+                className={`border-b border-zinc-100 pb-2 ${
+                  laneSearchActive && row.thinCoverage ? "bg-amber-50/40" : ""
+                }`}
               >
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div className="font-medium leading-snug text-zinc-900">{row.laneLabel}</div>
@@ -230,17 +234,19 @@ export default async function LaneAnalyticsPage({
                   </div>
                 </div>
                 <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-zinc-500">
-                  <span>{row.equipmentType === "Any" ? "Any equipment" : equipmentLabel(row.equipmentType)}</span>
-                  {row.sampleCount != null ? (
+                  <span>
+                    {row.equipmentType === "Any" ? "Any equipment" : equipmentLabel(row.equipmentType)}
+                  </span>
+                  {laneSearchActive && row.sampleCount != null ? (
                     <span>
                       · {row.sampleCount.toLocaleString()} sample{row.sampleCount === 1 ? "" : "s"}
                     </span>
                   ) : null}
-                  {row.thinCoverage ? (
+                  {laneSearchActive && row.thinCoverage ? (
                     <span className="font-semibold text-amber-800">· Thin coverage</span>
                   ) : null}
                 </div>
-                {row.coverageNote ? (
+                {laneSearchActive && row.coverageNote ? (
                   <p className="mt-1 text-[11px] text-amber-900">{row.coverageNote}</p>
                 ) : null}
               </li>
