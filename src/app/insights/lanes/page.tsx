@@ -3,8 +3,7 @@ import { cookies } from "next/headers";
 
 import { DisplayCurrencyPreference } from "@/components/display-currency-preference";
 import { InsightsLanesFilterForm } from "@/components/insights-lanes-filter-form";
-import { KPICard, KPICardGrid } from "@/components/ui/kpi-card";
-import { getAnalyticsOverview, getLaneQuickOptions, type AnalyticsPeriod } from "@/lib/analytics";
+import { getLaneQuickOptions, type AnalyticsPeriod } from "@/lib/analytics";
 import { DISPLAY_CURRENCY_COOKIE, parseDisplayCurrency } from "@/lib/display-currency";
 import {
   formatUsdMonthly,
@@ -14,6 +13,8 @@ import {
   PLATFORM_PRODUCT_NAME,
   TRIAL_DAYS,
 } from "@/lib/lob-pricing";
+import { LUMBER_EQUIPMENT_CODES, equipmentLabel } from "@/lib/lumber-equipment";
+import { listMarketIntelCityRates } from "@/lib/market-rate-lane";
 import { formatMoney } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
 import { getActorContext } from "@/lib/request-context";
@@ -26,6 +27,28 @@ function toPeriod(value: string | undefined): AnalyticsPeriod {
     return value;
   }
   return "30d";
+}
+
+function toEquipment(value: string | undefined): string {
+  const v = (value || "SB").trim();
+  if (v === "*" || v.toLowerCase() === "any") return "*";
+  if (LUMBER_EQUIPMENT_CODES.has(v)) return v;
+  return "SB";
+}
+
+function parseQuickLane(quickLane?: string) {
+  if (!quickLane) return {};
+  const t = quickLane.trim();
+  const m = t.match(
+    /^(.+?)(?:,\s*([A-Za-z]{2}))?\s*(?:->|→|to)\s*(.+?)(?:,\s*([A-Za-z]{2}))?$/i,
+  );
+  if (!m) return {};
+  return {
+    originCity: m[1].trim(),
+    originState: m[2]?.toUpperCase(),
+    destinationCity: m[3].trim(),
+    destinationState: m[4]?.toUpperCase(),
+  };
 }
 
 export default async function LaneAnalyticsPage({
@@ -103,27 +126,53 @@ export default async function LaneAnalyticsPage({
   }
 
   const period = toPeriod(Array.isArray(params.period) ? params.period[0] : params.period);
-  const originCity = (Array.isArray(params.originCity) ? params.originCity[0] : params.originCity) ?? "";
-  const originState =
-    (Array.isArray(params.originState) ? params.originState[0] : params.originState) ?? "";
-  const destinationCity =
-    (Array.isArray(params.destinationCity) ? params.destinationCity[0] : params.destinationCity) ?? "";
-  const destinationState =
-    (Array.isArray(params.destinationState) ? params.destinationState[0] : params.destinationState) ??
-    "";
   const quickLane = (Array.isArray(params.quickLane) ? params.quickLane[0] : params.quickLane) ?? "";
+  const quick = parseQuickLane(quickLane);
+  const originCity =
+    ((Array.isArray(params.originCity) ? params.originCity[0] : params.originCity) ||
+      quick.originCity ||
+      "") ??
+    "";
+  const originState =
+    (
+      (Array.isArray(params.originState) ? params.originState[0] : params.originState) ||
+      quick.originState ||
+      ""
+    )?.toUpperCase() ?? "";
+  const destinationCity =
+    ((Array.isArray(params.destinationCity) ? params.destinationCity[0] : params.destinationCity) ||
+      quick.destinationCity ||
+      "") ??
+    "";
+  const destinationState =
+    (
+      (Array.isArray(params.destinationState) ? params.destinationState[0] : params.destinationState) ||
+      quick.destinationState ||
+      ""
+    )?.toUpperCase() ?? "";
+  const equipmentType = toEquipment(
+    Array.isArray(params.equipmentType) ? params.equipmentType[0] : params.equipmentType,
+  );
 
   const jar = await cookies();
   const displayCurrency = parseDisplayCurrency(jar.get(DISPLAY_CURRENCY_COOKIE)?.value);
 
-  const [overview, laneOptions] = await Promise.all([
-    getAnalyticsOverview(
-      { role: actor.role, companyId: actor.companyId },
-      { period, originCity, originState, destinationCity, destinationState, quickLane },
+  const [laneRates, laneOptions] = await Promise.all([
+    listMarketIntelCityRates({
+      equipmentType,
+      originCity,
+      originState,
+      destinationCity,
+      destinationState,
       displayCurrency,
-    ),
+      limit: 120,
+    }),
     getLaneQuickOptions(80),
   ]);
+
+  const thinCount = laneRates.filter((r) => r.thinCoverage).length;
+  const equipmentHeading =
+    equipmentType === "*" ? "Any equipment" : equipmentLabel(equipmentType);
 
   return (
     <div className="mx-auto max-w-6xl text-zinc-900">
@@ -131,7 +180,7 @@ export default async function LaneAnalyticsPage({
         <div>
           <h1 className="text-2xl font-bold sm:text-3xl">{MARKET_INTEL_PRODUCT_NAME}</h1>
           <p className="mt-2 text-sm text-zinc-600">
-            Lane rates and trends by city pair. Amounts are <strong>{displayCurrency}</strong>
+            Lane rates by city pair and equipment. Amounts are <strong>{displayCurrency}</strong>
             {displayCurrency === "CAD" ? " (Canada-first)." : "."} Canada–Canada is CAD; US–US is USD.
           </p>
         </div>
@@ -145,65 +194,59 @@ export default async function LaneAnalyticsPage({
         defaultOriginState={originState}
         defaultDestinationCity={destinationCity}
         defaultDestinationState={destinationState}
+        defaultEquipmentType={equipmentType}
         laneOptions={laneOptions}
       />
 
       <section className="mt-6 rounded-lg border border-zinc-200 bg-white p-4">
-        <h2 className="text-lg font-semibold text-zinc-900">Market rates</h2>
-        <p className="mt-1 text-sm text-zinc-600">Typical rate and historical volume by city pair.</p>
-        {overview.spreadsheetBenchmarks.cityLevel.length === 0 ? (
+        <h2 className="text-lg font-semibold text-zinc-900">Market rates · {equipmentHeading}</h2>
+        <p className="mt-1 text-sm text-zinc-600">
+          Typical rate by city pair for the selected equipment. Thin coverage is called out when samples
+          are limited or equipment-specific data is scarce.
+        </p>
+        {thinCount > 0 ? (
+          <p className="mt-2 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+            {thinCount} of {laneRates.length} lane{laneRates.length === 1 ? "" : "s"} marked thin coverage.
+            Use those figures with judgment.
+          </p>
+        ) : null}
+        {laneRates.length === 0 ? (
           <p className="mt-3 text-sm text-zinc-500">
             {originCity || destinationCity || quickLane
               ? "No market rates matched this search. Try Fort McMurray, AB -> Edmonton, AB in the quick-lane box."
-              : "No market rates available."}
+              : "No market rates available for this equipment."}
           </p>
         ) : (
           <ul className="mt-3 max-h-[28rem] space-y-2 overflow-auto text-sm">
-            {overview.spreadsheetBenchmarks.cityLevel.map((row) => (
-              <li key={row.rowKey} className="border-b border-zinc-100 pb-2">
+            {laneRates.map((row) => (
+              <li
+                key={row.rowKey}
+                className={`border-b border-zinc-100 pb-2 ${row.thinCoverage ? "bg-amber-50/40" : ""}`}
+              >
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div className="font-medium leading-snug text-zinc-900">{row.laneLabel}</div>
                   <div className="tabular-nums font-semibold text-zinc-900">
-                    {formatMoney(row.effectiveAvgUsd, displayCurrency)}
+                    {formatMoney(row.avgRate, displayCurrency)}
                   </div>
                 </div>
-                {row.sourceSampleCount != null && (
-                  <div className="mt-0.5 text-[11px] text-zinc-500">
-                    {row.sourceSampleCount.toLocaleString()} loads
-                    {row.rateSource === "live" ? " · live LOB" : " · file benchmark"}
-                  </div>
-                )}
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-zinc-500">
+                  <span>{row.equipmentType === "Any" ? "Any equipment" : equipmentLabel(row.equipmentType)}</span>
+                  {row.sampleCount != null ? (
+                    <span>
+                      · {row.sampleCount.toLocaleString()} sample{row.sampleCount === 1 ? "" : "s"}
+                    </span>
+                  ) : null}
+                  {row.thinCoverage ? (
+                    <span className="font-semibold text-amber-800">· Thin coverage</span>
+                  ) : null}
+                </div>
+                {row.coverageNote ? (
+                  <p className="mt-1 text-[11px] text-amber-900">{row.coverageNote}</p>
+                ) : null}
               </li>
             ))}
           </ul>
         )}
-      </section>
-
-      <KPICardGrid className="mt-6">
-        <KPICard
-          title={`Average rate (${displayCurrency})`}
-          value={formatMoney(overview.pricing.averageRateUsd, displayCurrency)}
-          subtitle="Market rate"
-          icon={
-            <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-              />
-            </svg>
-          }
-        />
-      </KPICardGrid>
-
-      <section className="mt-6 rounded-lg border border-zinc-200 bg-zinc-50 p-4">
-        <h2 className="text-lg font-semibold text-zinc-900">Coming as freight moves on LOB</h2>
-        <p className="mt-2 max-w-3xl text-sm text-zinc-600">
-          Live analytics will expand here as loads are posted and booked — posting volume, lane mix,
-          equipment, preferred origins and destinations, and booked-rate trends including 30 / 60 / 90
-          day averages. Until then, market rates above are the working figures.
-        </p>
       </section>
     </div>
   );

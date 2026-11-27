@@ -103,6 +103,8 @@ function normalizeCityForFileMatch(c: string): string {
 export type LaneMatch = {
   row: BenchmarkRow;
   matchLevel: "zip" | "city" | "state";
+  /** How equipment was matched in the DB (file fallbacks are treated as any). */
+  equipmentMatch?: "exact" | "any";
 };
 
 function syntheticRow(
@@ -128,6 +130,16 @@ function syntheticRow(
   };
 }
 
+type DbAgg = { avg: number; n: number; equipmentMatch: "exact" | "any" };
+
+function isAnyEquipment(eqNorm: string): boolean {
+  return eqNorm === "*" || eqNorm === "ANY" || eqNorm === "";
+}
+
+/**
+ * Prefer exact equipmentNorm, then fall back to wildcard (*) observations only.
+ * When the caller asks for Any (*), average across all equipment on the lane.
+ */
 async function dbAggregateZip(
   cutoff: Date,
   oSt: string,
@@ -136,10 +148,29 @@ async function dbAggregateZip(
   dz: string,
   eqNorm: string,
   offerCurrency: "USD" | "CAD",
-): Promise<{ avg: number; n: number } | null> {
+): Promise<DbAgg | null> {
   if (oz.length < 3 || dz.length < 3) return null;
   const c = offCurEnum(offerCurrency);
-  const rows = await prisma.$queryRaw<{ avg: number | null; n: number }[]>`
+
+  if (isAnyEquipment(eqNorm)) {
+    const rows = await prisma.$queryRaw<{ avg: number | null; n: number }[]>`
+      SELECT AVG("rateUsd")::float AS avg, COUNT(*)::int AS n
+      FROM "LaneRateObservation"
+      WHERE "observedAt" >= ${cutoff}
+        AND "originState" = ${oSt}
+        AND "destState" = ${dSt}
+        AND "originZip5" = ${oz}
+        AND "destZip5" = ${dz}
+        AND "originZip5" != ''
+        AND "destZip5" != ''
+        AND "offerCurrency" = ${c}::"OfferCurrency"
+    `;
+    const r = rows[0];
+    if (!r || r.n === 0 || r.avg == null) return null;
+    return { avg: r.avg, n: r.n, equipmentMatch: "any" };
+  }
+
+  const exact = await prisma.$queryRaw<{ avg: number | null; n: number }[]>`
     SELECT AVG("rateUsd")::float AS avg, COUNT(*)::int AS n
     FROM "LaneRateObservation"
     WHERE "observedAt" >= ${cutoff}
@@ -149,12 +180,28 @@ async function dbAggregateZip(
       AND "destZip5" = ${dz}
       AND "originZip5" != ''
       AND "destZip5" != ''
-      AND ("equipmentNorm" = '*' OR "equipmentNorm" = ${eqNorm})
+      AND "equipmentNorm" = ${eqNorm}
       AND "offerCurrency" = ${c}::"OfferCurrency"
   `;
-  const r = rows[0];
-  if (!r || r.n === 0 || r.avg == null) return null;
-  return { avg: r.avg, n: r.n };
+  const e = exact[0];
+  if (e && e.n > 0 && e.avg != null) return { avg: e.avg, n: e.n, equipmentMatch: "exact" };
+
+  const any = await prisma.$queryRaw<{ avg: number | null; n: number }[]>`
+    SELECT AVG("rateUsd")::float AS avg, COUNT(*)::int AS n
+    FROM "LaneRateObservation"
+    WHERE "observedAt" >= ${cutoff}
+      AND "originState" = ${oSt}
+      AND "destState" = ${dSt}
+      AND "originZip5" = ${oz}
+      AND "destZip5" = ${dz}
+      AND "originZip5" != ''
+      AND "destZip5" != ''
+      AND "equipmentNorm" = '*'
+      AND "offerCurrency" = ${c}::"OfferCurrency"
+  `;
+  const a = any[0];
+  if (!a || a.n === 0 || a.avg == null) return null;
+  return { avg: a.avg, n: a.n, equipmentMatch: "any" };
 }
 
 async function dbAggregateCity(
@@ -165,9 +212,26 @@ async function dbAggregateCity(
   dc: string,
   eqNorm: string,
   offerCurrency: "USD" | "CAD",
-): Promise<{ avg: number; n: number } | null> {
+): Promise<DbAgg | null> {
   const c = offCurEnum(offerCurrency);
-  const rows = await prisma.$queryRaw<{ avg: number | null; n: number }[]>`
+
+  if (isAnyEquipment(eqNorm)) {
+    const rows = await prisma.$queryRaw<{ avg: number | null; n: number }[]>`
+      SELECT AVG("rateUsd")::float AS avg, COUNT(*)::int AS n
+      FROM "LaneRateObservation"
+      WHERE "observedAt" >= ${cutoff}
+        AND "originState" = ${oSt}
+        AND "destState" = ${dSt}
+        AND "originCityCanon" = ${oc}
+        AND "destCityCanon" = ${dc}
+        AND "offerCurrency" = ${c}::"OfferCurrency"
+    `;
+    const r = rows[0];
+    if (!r || r.n === 0 || r.avg == null) return null;
+    return { avg: r.avg, n: r.n, equipmentMatch: "any" };
+  }
+
+  const exact = await prisma.$queryRaw<{ avg: number | null; n: number }[]>`
     SELECT AVG("rateUsd")::float AS avg, COUNT(*)::int AS n
     FROM "LaneRateObservation"
     WHERE "observedAt" >= ${cutoff}
@@ -175,12 +239,26 @@ async function dbAggregateCity(
       AND "destState" = ${dSt}
       AND "originCityCanon" = ${oc}
       AND "destCityCanon" = ${dc}
-      AND ("equipmentNorm" = '*' OR "equipmentNorm" = ${eqNorm})
+      AND "equipmentNorm" = ${eqNorm}
       AND "offerCurrency" = ${c}::"OfferCurrency"
   `;
-  const r = rows[0];
-  if (!r || r.n === 0 || r.avg == null) return null;
-  return { avg: r.avg, n: r.n };
+  const e = exact[0];
+  if (e && e.n > 0 && e.avg != null) return { avg: e.avg, n: e.n, equipmentMatch: "exact" };
+
+  const any = await prisma.$queryRaw<{ avg: number | null; n: number }[]>`
+    SELECT AVG("rateUsd")::float AS avg, COUNT(*)::int AS n
+    FROM "LaneRateObservation"
+    WHERE "observedAt" >= ${cutoff}
+      AND "originState" = ${oSt}
+      AND "destState" = ${dSt}
+      AND "originCityCanon" = ${oc}
+      AND "destCityCanon" = ${dc}
+      AND "equipmentNorm" = '*'
+      AND "offerCurrency" = ${c}::"OfferCurrency"
+  `;
+  const a = any[0];
+  if (!a || a.n === 0 || a.avg == null) return null;
+  return { avg: a.avg, n: a.n, equipmentMatch: "any" };
 }
 
 async function dbAggregateState(
@@ -189,20 +267,47 @@ async function dbAggregateState(
   dSt: string,
   eqNorm: string,
   offerCurrency: "USD" | "CAD",
-): Promise<{ avg: number; n: number } | null> {
+): Promise<DbAgg | null> {
   const c = offCurEnum(offerCurrency);
-  const rows = await prisma.$queryRaw<{ avg: number | null; n: number }[]>`
+
+  if (isAnyEquipment(eqNorm)) {
+    const rows = await prisma.$queryRaw<{ avg: number | null; n: number }[]>`
+      SELECT AVG("rateUsd")::float AS avg, COUNT(*)::int AS n
+      FROM "LaneRateObservation"
+      WHERE "observedAt" >= ${cutoff}
+        AND "originState" = ${oSt}
+        AND "destState" = ${dSt}
+        AND "offerCurrency" = ${c}::"OfferCurrency"
+    `;
+    const r = rows[0];
+    if (!r || r.n === 0 || r.avg == null) return null;
+    return { avg: r.avg, n: r.n, equipmentMatch: "any" };
+  }
+
+  const exact = await prisma.$queryRaw<{ avg: number | null; n: number }[]>`
     SELECT AVG("rateUsd")::float AS avg, COUNT(*)::int AS n
     FROM "LaneRateObservation"
     WHERE "observedAt" >= ${cutoff}
       AND "originState" = ${oSt}
       AND "destState" = ${dSt}
-      AND ("equipmentNorm" = '*' OR "equipmentNorm" = ${eqNorm})
+      AND "equipmentNorm" = ${eqNorm}
       AND "offerCurrency" = ${c}::"OfferCurrency"
   `;
-  const r = rows[0];
-  if (!r || r.n === 0 || r.avg == null) return null;
-  return { avg: r.avg, n: r.n };
+  const e = exact[0];
+  if (e && e.n > 0 && e.avg != null) return { avg: e.avg, n: e.n, equipmentMatch: "exact" };
+
+  const any = await prisma.$queryRaw<{ avg: number | null; n: number }[]>`
+    SELECT AVG("rateUsd")::float AS avg, COUNT(*)::int AS n
+    FROM "LaneRateObservation"
+    WHERE "observedAt" >= ${cutoff}
+      AND "originState" = ${oSt}
+      AND "destState" = ${dSt}
+      AND "equipmentNorm" = '*'
+      AND "offerCurrency" = ${c}::"OfferCurrency"
+  `;
+  const a = any[0];
+  if (!a || a.n === 0 || a.avg == null) return null;
+  return { avg: a.avg, n: a.n, equipmentMatch: "any" };
 }
 
 function fileRowInOfferCurrency(row: BenchmarkRow, offerCurrency: "USD" | "CAD"): BenchmarkRow {
@@ -299,6 +404,7 @@ export async function findLaneBenchmark(
         equipmentType: eqNorm,
       }, ccy),
       matchLevel: "zip",
+      equipmentMatch: zipDb.equipmentMatch,
     };
   }
 
@@ -314,6 +420,7 @@ export async function findLaneBenchmark(
           equipmentType: eqNorm,
         }, ccy),
         matchLevel: "city",
+        equipmentMatch: cityDb.equipmentMatch,
       };
     }
   }
@@ -327,10 +434,11 @@ export async function findLaneBenchmark(
         equipmentType: eqNorm,
       }, ccy),
       matchLevel: "state",
+      equipmentMatch: stateDb.equipmentMatch,
     };
   }
 
-  return findLaneBenchmarkFile(
+  const fileHit = findLaneBenchmarkFile(
     originState,
     destinationState,
     originZip,
@@ -340,6 +448,8 @@ export async function findLaneBenchmark(
     destinationCity,
     ccy,
   );
+  if (!fileHit) return null;
+  return { ...fileHit, equipmentMatch: "any" };
 }
 
 export type RateBandCheck =
@@ -469,6 +579,209 @@ export async function validateOfferedRateAgainstBenchmark(args: {
     offerCurrency: args.offerCurrency ?? "CAD",
     offeredRate: args.offeredRateUsd,
   });
+}
+
+export type MarketIntelLaneRate = {
+  laneLabel: string;
+  originCity: string;
+  originState: string;
+  destinationCity: string;
+  destinationState: string;
+  equipmentType: string;
+  avgRate: number;
+  sampleCount: number | null;
+  /** True when samples are below the DB trust threshold or equipment is an any-equipment fallback. */
+  thinCoverage: boolean;
+  coverageNote: string | null;
+  rowKey: string;
+};
+
+/**
+ * City-pair market rates for Market Intel, scoped by equipment.
+ * Exact equipmentNorm rows win; otherwise any-equipment / static fallbacks are marked thin.
+ */
+export async function listMarketIntelCityRates(args: {
+  equipmentType: string;
+  originCity?: string;
+  originState?: string;
+  destinationCity?: string;
+  destinationState?: string;
+  displayCurrency: "USD" | "CAD";
+  limit?: number;
+}): Promise<MarketIntelLaneRate[]> {
+  const eqNorm = normalizeEquipmentForBenchmark(args.equipmentType || "SB");
+  const wantExact = !isAnyEquipment(eqNorm);
+  const limit = args.limit ?? 120;
+  const cutoff = benchmarkCutoff();
+  const minN = minSamplesForDbBenchmark();
+  const c = offCurEnum(args.displayCurrency);
+
+  const oStFilter = args.originState?.trim().toUpperCase().slice(0, 2) || "";
+  const dStFilter = args.destinationState?.trim().toUpperCase().slice(0, 2) || "";
+  const oCityFilter = args.originCity?.trim() ? canonicalCityKey(args.originCity) : "";
+  const dCityFilter = args.destinationCity?.trim() ? canonicalCityKey(args.destinationCity) : "";
+
+  type DbRow = {
+    originState: string;
+    destState: string;
+    originCityCanon: string;
+    destCityCanon: string;
+    avg: number;
+    n: number;
+  };
+
+  const exactDb = wantExact
+    ? await prisma.$queryRaw<DbRow[]>`
+        SELECT "originState", "destState", "originCityCanon", "destCityCanon",
+               AVG("rateUsd")::float AS avg, COUNT(*)::int AS n
+        FROM "LaneRateObservation"
+        WHERE "observedAt" >= ${cutoff}
+          AND "equipmentNorm" = ${eqNorm}
+          AND "offerCurrency" = ${c}::"OfferCurrency"
+          AND "originCityCanon" != ''
+          AND "destCityCanon" != ''
+        GROUP BY "originState", "destState", "originCityCanon", "destCityCanon"
+        HAVING COUNT(*) >= 1
+      `
+    : await prisma.$queryRaw<DbRow[]>`
+        SELECT "originState", "destState", "originCityCanon", "destCityCanon",
+               AVG("rateUsd")::float AS avg, COUNT(*)::int AS n
+        FROM "LaneRateObservation"
+        WHERE "observedAt" >= ${cutoff}
+          AND "offerCurrency" = ${c}::"OfferCurrency"
+          AND "originCityCanon" != ''
+          AND "destCityCanon" != ''
+        GROUP BY "originState", "destState", "originCityCanon", "destCityCanon"
+        HAVING COUNT(*) >= 1
+      `;
+
+  const anyDb = wantExact
+    ? await prisma.$queryRaw<DbRow[]>`
+        SELECT "originState", "destState", "originCityCanon", "destCityCanon",
+               AVG("rateUsd")::float AS avg, COUNT(*)::int AS n
+        FROM "LaneRateObservation"
+        WHERE "observedAt" >= ${cutoff}
+          AND "equipmentNorm" = '*'
+          AND "offerCurrency" = ${c}::"OfferCurrency"
+          AND "originCityCanon" != ''
+          AND "destCityCanon" != ''
+        GROUP BY "originState", "destState", "originCityCanon", "destCityCanon"
+        HAVING COUNT(*) >= 1
+      `
+    : [];
+
+  function geoOk(oSt: string, dSt: string, oc: string, dc: string): boolean {
+    if (oStFilter && oSt !== oStFilter) return false;
+    if (dStFilter && dSt !== dStFilter) return false;
+    if (oCityFilter && oc !== oCityFilter) return false;
+    if (dCityFilter && dc !== dCityFilter) return false;
+    return true;
+  }
+
+  const exactMap = new Map<string, DbRow>();
+  for (const r of exactDb) {
+    if (!geoOk(r.originState, r.destState, r.originCityCanon, r.destCityCanon)) continue;
+    exactMap.set(`${r.originCityCanon}|${r.originState}|${r.destCityCanon}|${r.destState}`, r);
+  }
+  const anyMap = new Map<string, DbRow>();
+  for (const r of anyDb) {
+    if (!geoOk(r.originState, r.destState, r.originCityCanon, r.destCityCanon)) continue;
+    anyMap.set(`${r.originCityCanon}|${r.originState}|${r.destCityCanon}|${r.destState}`, r);
+  }
+
+  const fileRows = loadBenchmarks().filter((b) => {
+    if (!b.originCity || !b.destinationCity) return false;
+    const oc = canonicalCityKey(b.originCity);
+    const dc = canonicalCityKey(b.destinationCity);
+    return geoOk(b.originState.toUpperCase(), b.destinationState.toUpperCase(), oc, dc);
+  });
+
+  const keys = new Set<string>([
+    ...exactMap.keys(),
+    ...anyMap.keys(),
+    ...fileRows.map(
+      (b) =>
+        `${canonicalCityKey(b.originCity!)}|${b.originState.toUpperCase()}|${canonicalCityKey(b.destinationCity!)}|${b.destinationState.toUpperCase()}`,
+    ),
+  ]);
+
+  const eqLabel = wantExact ? eqNorm : "Any";
+  const out: MarketIntelLaneRate[] = [];
+
+  for (const key of keys) {
+    const [oc, oSt, dc, dSt] = key.split("|");
+    const exact = exactMap.get(key);
+    const any = anyMap.get(key);
+    const file = fileRows.find(
+      (b) =>
+        canonicalCityKey(b.originCity!) === oc &&
+        b.originState.toUpperCase() === oSt &&
+        canonicalCityKey(b.destinationCity!) === dc &&
+        b.destinationState.toUpperCase() === dSt,
+    );
+
+    let avgRate: number | null = null;
+    let sampleCount: number | null = null;
+    let thinCoverage = false;
+    let coverageNote: string | null = null;
+    let originCity = oc;
+    let destinationCity = dc;
+
+    if (exact) {
+      avgRate = exact.avg;
+      sampleCount = exact.n;
+      thinCoverage = exact.n < minN;
+      if (thinCoverage) {
+        coverageNote = `Thin coverage — only ${exact.n} sample${exact.n === 1 ? "" : "s"} for ${eqLabel} on this lane.`;
+      }
+    } else if (any) {
+      avgRate = any.avg;
+      sampleCount = any.n;
+      thinCoverage = true;
+      coverageNote = wantExact
+        ? `Thin coverage — no ${eqLabel}-specific samples; showing any-equipment average (${any.n}).`
+        : any.n < minN
+          ? `Thin coverage — only ${any.n} sample${any.n === 1 ? "" : "s"} on this lane.`
+          : null;
+      if (!wantExact && any.n >= minN) thinCoverage = false;
+    } else if (file) {
+      originCity = file.originCity!;
+      destinationCity = file.destinationCity!;
+      const native = inferOfferCurrency(file.originState, file.destinationState);
+      const nativeAmount = spreadsheetUsdEquivalentToNative(file.benchmarkAvgUsd, native);
+      avgRate = convertMoney(nativeAmount, native, args.displayCurrency);
+      sampleCount = file.sampleCount ?? null;
+      thinCoverage = wantExact || (sampleCount != null && sampleCount < minN);
+      coverageNote = wantExact
+        ? `Thin coverage — limited ${eqLabel}-specific data; rate is an any-equipment market average.`
+        : sampleCount != null && sampleCount < minN
+          ? `Thin coverage — only ${sampleCount} sample${sampleCount === 1 ? "" : "s"} on this lane.`
+          : null;
+    }
+
+    if (avgRate == null || !Number.isFinite(avgRate)) continue;
+
+    out.push({
+      laneLabel: `${originCity} → ${destinationCity} · ${oSt}–${dSt}`,
+      originCity,
+      originState: oSt,
+      destinationCity,
+      destinationState: dSt,
+      equipmentType: eqLabel,
+      avgRate: Math.round(avgRate),
+      sampleCount,
+      thinCoverage,
+      coverageNote,
+      rowKey: `${key}|${eqLabel}`,
+    });
+  }
+
+  out.sort((a, b) => {
+    if (a.thinCoverage !== b.thinCoverage) return a.thinCoverage ? 1 : -1;
+    return (b.sampleCount ?? 0) - (a.sampleCount ?? 0);
+  });
+
+  return out.slice(0, limit);
 }
 
 export async function listThinLanes(): Promise<{ lane: string; sampleCount: number; equipmentType: string }[]> {

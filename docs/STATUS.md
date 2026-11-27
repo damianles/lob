@@ -91,7 +91,7 @@ Platform Terms, Privacy Policy, Supplier Agreement, and Carrier Agreement ship a
 
 ## Market Intel (customer add-on) + internal ops intel
 
-- **Customer product:** nav **Market Intel** → `/insights` (lanes). Gated by `Company.analyticsSubscriber` (admin Enable/Disable). Visible lane chips / `LaneDecisionStats` only when entitled. Rate bands still enforce for everyone.
+- **Customer product:** nav **Market Intel** → `/insights` (lanes). Gated by `Company.analyticsSubscriber` (admin Enable/Disable). Equipment filter (exact `LaneRateObservation.equipmentNorm` first; any-equipment fallback marked thin). Visible lane chips / `LaneDecisionStats` only when entitled. Rate bands still enforce for everyone.
 - **Pricing (not charged yet):** `src/lib/lob-pricing.ts` — 90-day trial, then $250/mo platform + $100/mo Market Intel.
 - **DB:** every post/book still writes/updates `LaneRateObservation` (and static `data/market-benchmarks.json` remains).
 - **Admin UI:** `/admin/marketplace-intel` — top lanes, active shippers/carriers, thin lanes (ADMIN only ops targeting).
